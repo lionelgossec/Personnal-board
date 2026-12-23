@@ -1,0 +1,15 @@
+project_id = "mon-assistant"
+
+# Ces fonctions vérifient elles-mêmes l'appelant : code d'invitation, session,
+# secret du planificateur ou identité GitHub Actions.
+[functions.invitation]
+verify_jwt = false
+
+[functions.push]
+verify_jwt = false
+
+[functions.backup]
+verify_jwt = false
+
+[auth]
+enable_signup = false

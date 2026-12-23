@@ -2,7 +2,7 @@
 
 Tableau de bord familial : l'essentiel de la journée au même endroit, partagé entre les membres du foyer.
 
-> **État : en préparation.** Le besoin est cadré et les maquettes sont prêtes. Le code de l'application n'est pas encore commencé.
+> **État : lot 1 écrit, en cours de mise en service.** Aucune donnée réelle avant la fin des essais.
 
 ## Ce que fera l'application
 
@@ -15,7 +15,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 
 | Lot | Contenu | État |
 | --- | --- | --- |
-| 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | À venir |
+| 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En essai |
 | 2 | Agenda simple, repas et recettes, assistant vocal | À venir |
 | 3 | Modules météo, maison et loisirs | À venir |
 | 4 | Espaces personnels, Google Agenda | À venir |
@@ -23,14 +23,28 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 
 Chaque lot doit être utilisable seul avant de passer au suivant.
 
-## Technique envisagée
+## Technique
 
 - **Interface** : application web installable (PWA) sur téléphone, tablette et ordinateur
 - **Hébergement** : GitHub Pages
-- **Comptes et données** : Supabase (à confirmer)
+- **Comptes et données** : Supabase
 - **IA** : API OpenAI, appelée uniquement côté serveur
 
-Les instructions d'installation seront ajoutées avec le premier code.
+Les choix et leurs raisons sont dans le [journal de décisions](docs/decisions.md).
+
+## Développer
+
+```sh
+npm install
+npm test            # règles d'accès (Postgres local requis) et calculs
+npm run test:e2e    # parcours complet dans un navigateur (Playwright requis)
+npm run dev
+```
+
+- `src/` : l'application (React, TypeScript, Vite)
+- `supabase/migrations/` : tables, règles d'accès, rappels, corbeille, restauration
+- `supabase/functions/` : invitations, notifications, export chiffré
+- `docs/sauvegarde.yml` : automatisation à placer dans le dépôt privé de sauvegarde
 
 ## Sécurité et vie privée
 
