@@ -10,8 +10,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   }, [])
   return (
     <dialog ref={ref} className="sheet" aria-label={title}
-      onCancel={(e) => { e.preventDefault(); onClose() }}
-      onClick={(e) => e.target === ref.current && onClose()}>
+      onCancel={(e) => { e.preventDefault(); e.stopPropagation(); onClose() }}
+      onClick={(e) => { e.stopPropagation(); if (e.target === ref.current) onClose() }}>
       <div className="sheet-body">
         <h2>{title}</h2>
         {children}

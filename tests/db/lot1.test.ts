@@ -289,7 +289,7 @@ describe('corbeille et sauvegarde', () => {
     const added = await addItem(owner, 'Ajout récent')
 
     const result = await db.as(owner, 'select restore_backup($1) as r', [backup])
-    expect(result.rows[0].r).toEqual({ shopping_items: 1, tasks: 1 })
+    expect(result.rows[0].r).toMatchObject({ shopping_items: 1, tasks: 1 })
     const items = await db.pool.query('select id, label, deleted_at is not null as trashed from shopping_items order by label')
     expect(items.rows).toEqual([
       { id: added, label: 'Ajout récent', trashed: true }, { id: kept, label: 'Pain', trashed: false },

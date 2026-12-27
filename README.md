@@ -2,7 +2,7 @@
 
 Tableau de bord familial : l'essentiel de la journée au même endroit, partagé entre les membres du foyer.
 
-> **État : lot 1 écrit, en cours de mise en service.** Aucune donnée réelle avant la fin des essais.
+> **État : lot 1 en service, lot 2 en essai.**
 
 ## Ce que fera l'application
 
@@ -15,8 +15,8 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 
 | Lot | Contenu | État |
 | --- | --- | --- |
-| 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En essai |
-| 2 | Agenda simple, repas et recettes, assistant vocal | À venir |
+| 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En service |
+| 2 | Agenda simple, repas et recettes, assistant vocal | En essai |
 | 3 | Modules météo, maison et loisirs | À venir |
 | 4 | Espaces personnels, Google Agenda | À venir |
 | 5 | Idées de repas et de menus par IA | À venir |
@@ -43,7 +43,7 @@ npm run dev
 
 - `src/` : l'application (React, TypeScript, Vite)
 - `supabase/migrations/` : tables, règles d'accès, rappels, corbeille, restauration
-- `supabase/functions/` : invitations, notifications, export chiffré
+- `supabase/functions/` : invitations, notifications, export chiffré, assistant vocal
 - `docs/sauvegarde.yml` : automatisation à placer dans le dépôt privé de sauvegarde
 
 ## Sécurité et vie privée
@@ -54,4 +54,6 @@ Ce dépôt est public. Il ne doit jamais contenir :
 - de mot de passe, de clé d'API ou de clé de chiffrement ;
 - de sauvegarde, même chiffrée.
 
-L'accès aux données sera contrôlé par la base elle-même, pas seulement par l'interface. Aucune donnée réelle ne sera saisie avant la réussite des tests d'isolation entre comptes et de restauration.
+L'accès aux données est contrôlé par la base elle-même, pas seulement par l'interface.
+
+L'assistant vocal n'envoie à OpenAI que l'enregistrement dicté et la date du jour, jamais les données du foyer. Il propose, la personne valide. Il s'arrête à 5 $ par mois.

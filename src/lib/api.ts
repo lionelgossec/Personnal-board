@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js'
-import type { Household, Member, ShoppingItem, Task } from './types'
+import type { Event, Household, Meal, Member, Recipe, ShoppingItem, Task } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string
 const key = import.meta.env.VITE_SUPABASE_KEY as string
@@ -31,7 +31,7 @@ export async function run<T>(request: PromiseLike<Result<T>>): Promise<T> {
   throw new Error(error.message)
 }
 
-export async function callFunction<T>(name: string, body: object): Promise<T> {
+export async function callFunction<T>(name: string, body: object, timeout = 20_000): Promise<T> {
   const { data } = await supabase.auth.getSession()
   let response: Response
   try {
@@ -43,7 +43,7 @@ export async function callFunction<T>(name: string, body: object): Promise<T> {
         ...(data.session && { Authorization: `Bearer ${data.session.access_token}` }),
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeout),
     })
   } catch {
     throw new OfflineError()
@@ -59,12 +59,16 @@ export type Snapshot = {
   members: Member[]
   items: ShoppingItem[]
   tasks: Task[]
+  events: Event[]
+  recipes: Recipe[]
+  meals: Meal[]
 }
 
 /** Tout ce que l'accueil affiche. `null` : ce compte n'appartient plus à un foyer. */
 export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
   const recent = new Date(Date.now() - 14 * 86_400_000).toISOString()
-  const [households, members, items, tasks] = await Promise.all([
+  const lastYear = new Date(Date.now() - 366 * 86_400_000).toISOString().slice(0, 10)
+  const [households, members, items, tasks, events, recipes, meals] = await Promise.all([
     run(supabase.from('households').select('id, name, backup_public_key, last_backup_at')),
     run(supabase.from('members').select('id, user_id, display_name, role').order('created_at')),
     run(supabase.from('shopping_items').select('*').is('deleted_at', null)),
@@ -72,6 +76,9 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
       supabase.from('tasks').select('*').is('deleted_at', null)
         .or(`done_at.is.null,done_at.gt.${recent}`),
     ),
+    run(supabase.from('events').select('*').is('deleted_at', null).gt('starts_on', lastYear)),
+    run(supabase.from('recipes').select('*').is('deleted_at', null)),
+    run(supabase.from('meals').select('day, recipe_id, label').gt('day', lastYear)),
   ])
   const me = (members as Member[]).find((m) => m.user_id === userId)
   if (!me || !households?.[0]) return null
@@ -81,12 +88,15 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
     members: members as Member[],
     items: items as ShoppingItem[],
     tasks: tasks as Task[],
+    events: events as Event[],
+    recipes: recipes as Recipe[],
+    meals: meals as Meal[],
   }
 }
 
 export function onRemoteChange(callback: () => void, onStatus: (live: boolean) => void): RealtimeChannel {
   const channel = supabase.channel('foyer')
-  for (const table of ['shopping_items', 'tasks', 'members']) {
+  for (const table of ['shopping_items', 'tasks', 'members', 'events', 'recipes', 'meals']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, callback)
   }
   return channel.subscribe((status) => onStatus(status === 'SUBSCRIBED'))

@@ -1,8 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { syncPush } from './lib/push'
 import { useHome, useStore } from './lib/store'
+import { Agenda } from './pages/Agenda'
 import { PhoneHome, WideHome } from './pages/Home'
 import { Login } from './pages/Login'
+import { Meals } from './pages/Meals'
 import { Settings } from './pages/Settings'
 import { TaskLists } from './pages/Tasks'
 import { Icon, type IconName } from './ui/Icon'
@@ -10,8 +12,10 @@ import { ShoppingList } from './ui/Shopping'
 
 const pages: { path: string; name: string; icon: IconName }[] = [
   { path: '', name: 'Accueil', icon: 'home' },
+  { path: 'agenda', name: 'Agenda', icon: 'calendar' },
   { path: 'courses', name: 'Courses', icon: 'basket' },
   { path: 'taches', name: 'Tâches', icon: 'tasks' },
+  { path: 'repas', name: 'Repas', icon: 'meal' },
 ]
 
 function useHash() {
@@ -82,6 +86,8 @@ function Shell() {
     new Date(syncedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
   const status = online ? 'Tout est à jour' : 'Pas de réseau'
   const page = {
+    agenda: { title: 'Agenda', over: date, body: <Agenda /> },
+    repas: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals /> },
     courses: { title: 'Courses', over: 'Liste commune · lisible sans réseau', body: <ShoppingList /> },
     taches: { title: 'Tâches', over: 'Pour l’un, pour l’autre ou pour vous deux', body: <TaskLists /> },
     reglages: { title: 'Réglages', over: 'Mon Assistant', body: <Settings /> },
@@ -90,15 +96,16 @@ function Shell() {
     over: `${kiosk ? me.display_name : date} · ${status}`,
     body: wide ? <WideHome /> : <PhoneHome />,
   }
-  const settings = path === 'reglages'
+  // Sur l'iPad partagé, le menu est caché : chaque page ramène à l'accueil.
+  const back = path === 'reglages' || (kiosk && wide && path !== '')
 
   return (
     <div className={kiosk && wide ? 'shell bare' : 'shell'}>
       <main>
         <header className="top">
           <div><p>{page.over}</p><h1>{page.title}</h1></div>
-          <a className="icon" href={settings ? '#/' : '#/reglages'} aria-label={settings ? 'Retour à l’accueil' : 'Réglages'}>
-            <Icon name={settings ? 'back' : 'settings'} />
+          <a className="icon" href={back ? '#/' : '#/reglages'} aria-label={back ? 'Retour à l’accueil' : 'Réglages'}>
+            <Icon name={back ? 'back' : 'settings'} />
           </a>
         </header>
         {!online && (

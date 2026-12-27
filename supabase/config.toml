@@ -11,5 +11,8 @@ verify_jwt = false
 [functions.backup]
 verify_jwt = false
 
+[functions.assistant]
+verify_jwt = false
+
 [auth]
 enable_signup = false

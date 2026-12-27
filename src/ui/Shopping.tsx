@@ -7,7 +7,7 @@ import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 
 export function ShoppingList({ limit }: { limit?: number }) {
-  const { items, me, online, addItem, patchItems, say } = useHome()
+  const { items, me, online, addItems, patchItems, say } = useHome()
   const [editing, setEditing] = useState<ShoppingItem | null>(null)
   const canEdit = me.role !== 'kiosk'
   const sorted = sortItems(items)
@@ -31,7 +31,7 @@ export function ShoppingList({ limit }: { limit?: number }) {
 
   return (
     <>
-      <AddForm label="Ajouter un article" onAdd={addItem} disabled={!online} />
+      <AddForm label="Ajouter un article" onAdd={(label) => addItems([{ label, quantity: '' }])} disabled={!online} />
       <button className="soft" onClick={copy} disabled={!toBuy(items).length}>Copier la liste</button>
       {sorted.length > 0 ? (
         <ul className="card rows">

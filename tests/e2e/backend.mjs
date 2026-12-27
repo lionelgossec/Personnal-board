@@ -72,11 +72,17 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     const where = []
     let order = ''
     const table = `public.${quote(path)}`
-    const columns = url.searchParams.get('select')
-    const set = Object.entries(method === 'POST' || method === 'PATCH' ? body : {})
-      .map(([k, v]) => [quote(k), `$${values.push(v)}`])
+    // « name:title » : PostgREST renomme la colonne.
+    const columns = url.searchParams.get('select')?.replace(/(\w+):(\w+)/g, '$2 as $1')
+    const rows = method === 'POST' || method === 'PATCH' ? [body].flat() : [{}]
+    const names = Object.keys(rows[0])
+    const cells = rows.map((row) => names.map((k) => `$${values.push(row[k])}`))
+    const set = names.map((k, i) => [quote(k), cells[0][i]])
+    const conflict = url.searchParams.get('on_conflict')
+    const merge = conflict
+      ? ` on conflict (${conflict}) do update set ${names.map((k) => `${quote(k)} = excluded.${quote(k)}`)}` : ''
     for (const [key, value] of url.searchParams) {
-      if (key === 'select' || key === 'columns') continue
+      if (['select', 'columns', 'on_conflict'].includes(key)) continue
       if (key === 'order') {
         order = ` order by ${value.split(',').map((o) => o.split('.').slice(0, 2).join(' ')).join(',')}`
       } else if (key === 'or') {
@@ -88,7 +94,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     const returning = columns ? ` returning ${columns}` : ''
     const sql = {
       GET: `select ${columns ?? '*'} from ${table}${filter}${order}`,
-      POST: `insert into ${table} (${set.map((p) => p[0])}) values (${set.map((p) => p[1])})${returning}`,
+      POST: `insert into ${table} (${set.map((p) => p[0])}) values ${cells.map((c) => `(${c})`)}${merge}${returning}`,
       PATCH: `update ${table} set ${set.map((p) => p.join(' = '))}${filter}${returning}`,
       DELETE: `delete from ${table}${filter}`,
     }[method]
@@ -101,7 +107,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     return [200, result.rows[0].rows]
   }
 
-  const functions = Object.fromEntries(['invitation', 'push', 'backup'].map((name, i) => [name, functionPort + i]))
+  const functions = Object.fromEntries(['invitation', 'push', 'backup', 'assistant'].map((name, i) => [name, functionPort + i]))
   const children = Object.entries(functions).map(([name, p]) =>
     spawn('node_modules/.bin/deno', ['run', '-A', '--no-lock', `supabase/functions/${name}/index.ts`], {
       stdio: ['ignore', 'ignore', process.env.VERBOSE ? 'inherit' : 'ignore'],

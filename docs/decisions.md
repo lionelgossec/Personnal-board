@@ -12,3 +12,9 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-23 | Clé de sauvegarde créée sur l'appareil du responsable, jamais envoyée | Le serveur et GitHub ne peuvent que chiffrer | Clé perdue : anciennes sauvegardes illisibles |
 | 2026-12-23 | Sauvegardes en « artefacts » GitHub de 30 jours, pas en fichiers du dépôt | Un fichier effacé resterait dans l'historique | Suppression effective, faite par GitHub |
 | 2026-12-23 | Le dépôt de sauvegarde s'identifie par signature GitHub (OIDC) | Aucun mot de passe à stocker | Le nom du dépôt est inscrit dans la fonction `backup` |
+| 2026-12-27 | Un seul repas par jour, le soir, avec une recette ou un texte libre | Rapide à remplir au téléphone | Le midi pourra être ajouté sans perdre de données |
+| 2026-12-27 | Ingrédients saisis un par ligne (« 400 g pâtes »), additionnés par article et unité | Pas de formulaire à plusieurs champs | « 2 œufs » et « 200 g œufs » restent deux lignes |
+| 2026-12-27 | Rappel de rendez-vous : une heure avant, ou la veille à 18 h ; 8 h pour une journée entière | Réutilise les notifications du lot 1 | Aucun rappel si le rendez-vous est saisi après l'heure du rappel |
+| 2026-12-27 | L'accès Foyer ajoute des rendez-vous, sans toucher aux menus ni aux recettes | Même règle que pour les courses et les tâches | Contrôlé par la base |
+| 2026-12-27 | L'assistant ne reçoit aucune donnée du foyer, pas même les prénoms | Données de santé jamais envoyées à OpenAI | L'application retrouve elle-même la personne à partir du prénom dicté |
+| 2026-12-27 | Plafond de 5 $ tenu dans la base, avec réserve avant chaque appel | Tient même avec des demandes simultanées | Un appel en échec compte au prix maximal (0,03 $) |

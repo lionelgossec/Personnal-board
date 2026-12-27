@@ -2,22 +2,26 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchSnapshot, OfflineError, onRemoteChange, run, SESSION_KEY, supabase, type Snapshot } from './api'
 import { dayLabel } from './tasks'
-import type { ShoppingItem, Task } from './types'
+import type { Event, Meal, Recipe, ShoppingItem, Task } from './types'
 
 const CACHE_KEY = 'mon-assistant-courses'
 type Cache = { snapshot: Snapshot; at: number }
 
+// Seules les courses sont lisibles sans réseau : le reste ne reste pas sur l'appareil.
+const notCached = { tasks: [], events: [], recipes: [], meals: [] }
+
 function readCache(): Cache | null {
   try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null')
+    const cache: Cache | null = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null')
+    // Une copie faite par une version précédente ne connaît pas les listes ajoutées depuis.
+    return cache && { ...cache, snapshot: { ...cache.snapshot, ...notCached } }
   } catch {
     return null
   }
 }
 
 function writeCache(snapshot: Snapshot) {
-  // Au lot 1, seules les courses sont lisibles sans réseau : les tâches ne restent pas sur l'appareil.
-  const cache: Cache = { snapshot: { ...snapshot, tasks: [] }, at: Date.now() }
+  const cache: Cache = { snapshot: { ...snapshot, ...notCached }, at: Date.now() }
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
   } catch {
@@ -31,23 +35,33 @@ export type TaskPatch = Partial<
   Pick<Task, 'title' | 'notes' | 'assignee_id' | 'priority' | 'due_on' | 'due_time' | 'repeat' | 'done_at' | 'last_done_at' | 'deleted_at'>
 >
 
+export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'starts_on' | 'start_time' | 'end_time' | 'reminder' | 'deleted_at'>>
+export type NewEvent = EventPatch & Pick<Event, 'title' | 'starts_on'>
+export type RecipePatch = Partial<Pick<Recipe, 'name' | 'ingredients' | 'instructions' | 'deleted_at'>>
+export type NewItem = Pick<ShoppingItem, 'label' | 'quantity'>
+
 type Store = {
   /** undefined : ouverture en cours ; null : personne n'est connecté. */
   snapshot: Snapshot | null | undefined
   online: boolean
   /** Date des données affichées. */
   syncedAt: number | null
-  tasksLoaded: boolean
+  loaded: boolean
   toast: Toast | null
   say: (toast: Toast | string | null) => void
   refresh: () => Promise<void>
   /** Lance une modification ; en cas d'échec, l'affichage revient à l'état réel. */
   attempt: (action: () => Promise<unknown>) => Promise<boolean>
-  addItem: (label: string) => Promise<boolean>
+  addItems: (items: NewItem[]) => Promise<boolean>
   patchItems: (ids: string[], patch: ItemPatch) => Promise<boolean>
   addTask: (task: TaskPatch & { title: string }) => Promise<string | null>
   patchTask: (id: string, patch: TaskPatch) => Promise<boolean>
   toggleTask: (task: Task) => Promise<void>
+  addEvent: (event: NewEvent) => Promise<boolean>
+  patchEvent: (id: string, patch: EventPatch) => Promise<boolean>
+  addRecipe: (recipe: Pick<Recipe, 'name' | 'ingredients' | 'instructions'>) => Promise<boolean>
+  patchRecipe: (id: string, patch: RecipePatch) => Promise<boolean>
+  setMeal: (meal: Meal) => Promise<boolean>
   signOut: () => Promise<void>
 }
 
@@ -67,7 +81,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const cached = useRef(localStorage.getItem(SESSION_KEY) ? readCache() : null)
   const [snapshot, setSnapshot] = useState<Snapshot | null | undefined>(cached.current?.snapshot)
   const [syncedAt, setSyncedAt] = useState(cached.current?.at ?? null)
-  const [tasksLoaded, setTasksLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [userId, setUserId] = useState<string | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -89,7 +103,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     user.current = null
     localStorage.removeItem(CACHE_KEY)
     setUserId(null)
-    setTasksLoaded(false)
+    setLoaded(false)
     setSyncedAt(null)
     setSnapshot(null)
   }, [])
@@ -109,7 +123,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return
       }
       setSnapshot(next)
-      setTasksLoaded(true)
+      setLoaded(true)
       setSyncedAt(Date.now())
       setOnline(true)
       writeCache(next)
@@ -235,16 +249,58 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       patchItems,
       patchTask,
 
-      addItem(label: string) {
-        const item = { id: crypto.randomUUID(), label, quantity: '' }
+      addItems(added: NewItem[]) {
+        const rows = added.map((item) => ({ id: crypto.randomUUID(), ...item }))
+        const created_at = new Date().toISOString()
         return optimistic(
-          (s) => ({
-            ...s,
-            items: [...s.items, { ...item, done_at: null, deleted_at: null, created_at: new Date().toISOString() }],
-          }),
-          () => run(supabase.from('shopping_items').insert(item)),
+          (s) => ({ ...s, items: [...s.items, ...rows.map((r) => ({ ...r, done_at: null, deleted_at: null, created_at }))] }),
+          () => run(supabase.from('shopping_items').insert(rows)),
         )
       },
+
+      addEvent(fields: NewEvent) {
+        const id = crypto.randomUUID()
+        const blank = {
+          assignee_id: null, start_time: null, end_time: null, reminder: 'none' as const,
+          created_at: new Date().toISOString(), deleted_at: null,
+        }
+        return optimistic(
+          (s) => ({ ...s, events: [...s.events, { ...blank, ...fields, id }] }),
+          () => run(supabase.from('events').insert({ id, ...fields })),
+        )
+      },
+
+      patchEvent: (id: string, patch: EventPatch) =>
+        optimistic(
+          (s) => ({
+            ...s,
+            events: s.events.map((e) => (e.id === id ? { ...e, ...patch } : e)).filter((e) => !e.deleted_at),
+          }),
+          () => run(supabase.from('events').update(patch).eq('id', id)),
+        ),
+
+      addRecipe(fields: Pick<Recipe, 'name' | 'ingredients' | 'instructions'>) {
+        const id = crypto.randomUUID()
+        return optimistic(
+          (s) => ({ ...s, recipes: [...s.recipes, { ...fields, id, created_at: new Date().toISOString(), deleted_at: null }] }),
+          () => run(supabase.from('recipes').insert({ id, ...fields })),
+        )
+      },
+
+      patchRecipe: (id: string, patch: RecipePatch) =>
+        optimistic(
+          (s) => ({
+            ...s,
+            recipes: s.recipes.map((r) => (r.id === id ? { ...r, ...patch } : r)).filter((r) => !r.deleted_at),
+          }),
+          () => run(supabase.from('recipes').update(patch).eq('id', id)),
+        ),
+
+      setMeal: (meal: Meal) =>
+        optimistic(
+          (s) => ({ ...s, meals: [...s.meals.filter((m) => m.day !== meal.day), meal] }),
+          () => run(supabase.from('meals').upsert(meal, { onConflict: 'household_id,day' })),
+        ),
 
       async addTask(fields: TaskPatch & { title: string }) {
         const id = crypto.randomUUID()
@@ -288,8 +344,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [forget])
 
   const store = useMemo<Store>(
-    () => ({ snapshot, online, syncedAt, tasksLoaded, toast, say, refresh, attempt, signOut, ...actions }),
-    [snapshot, online, syncedAt, tasksLoaded, toast, say, refresh, attempt, signOut, actions],
+    () => ({ snapshot, online, syncedAt, loaded, toast, say, refresh, attempt, signOut, ...actions }),
+    [snapshot, online, syncedAt, loaded, toast, say, refresh, attempt, signOut, actions],
   )
   return <Context value={store}>{children}</Context>
 }

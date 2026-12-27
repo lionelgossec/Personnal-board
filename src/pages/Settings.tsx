@@ -3,7 +3,7 @@ import { callFunction, run, supabase } from '../lib/api'
 import type { Backup } from '../lib/backup'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import { useHome } from '../lib/store'
-import type { Role, ShoppingItem, Task } from '../lib/types'
+import type { Role } from '../lib/types'
 
 const longDate = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -19,6 +19,7 @@ export function Settings() {
       {me.role !== 'kiosk' && <Members />}
       {me.role !== 'kiosk' && <Trash />}
       {me.role === 'owner' && <BackupSection />}
+      {me.role === 'owner' && <VoiceUsage />}
       <section className="card">
         <h2>Cet appareil</h2>
         <p>{me.role === 'kiosk' ? 'Accès Foyer : cocher et ajouter.' : `Connecté en tant que ${me.display_name}.`}</p>
@@ -38,6 +39,17 @@ export function Settings() {
         )}
       </section>
     </>
+  )
+}
+
+function VoiceUsage() {
+  const [spent, setSpent] = useState<number | null>(null)
+  useEffect(() => void run(supabase.rpc('ai_spent')).then((v) => setSpent(Number(v ?? 0)), console.error), [])
+  return (
+    <section className="card">
+      <h2>Assistant vocal</h2>
+      <p>{spent === null ? 'Chargement…' : `${spent.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} $ utilisés ce mois-ci, sur 5 $ maximum.`}</p>
+    </section>
   )
 }
 
@@ -63,7 +75,7 @@ function Notifications() {
       {state === 'blocked' && <p>Les notifications sont bloquées. Autorise « Mon Assistant » dans les réglages de l’appareil, puis reviens ici.</p>}
       {state === 'off' && (
         <>
-          <p>Reçois un rappel sur cet appareil quand une de tes tâches arrive à échéance.</p>
+          <p>Reçois un rappel sur cet appareil pour tes tâches à échéance et tes rendez-vous.</p>
           <button className="primary big" disabled={busy} onClick={() => act(enablePush)}>Activer les notifications</button>
         </>
       )}
@@ -154,25 +166,26 @@ function Members() {
   )
 }
 
+const trashed = [
+  { table: 'tasks', kind: 'Tâche', column: 'title' },
+  { table: 'shopping_items', kind: 'Course', column: 'label' },
+  { table: 'events', kind: 'Rendez-vous', column: 'title' },
+  { table: 'recipes', kind: 'Recette', column: 'name' },
+]
+
 function Trash() {
   const { attempt } = useHome()
   const [open, setOpen] = useState(false)
-  const [items, setItems] = useState<ShoppingItem[]>([])
-  const [tasks, setTasks] = useState<Task[]>([])
+  const [rows, setRows] = useState<{ table: string; kind: string; id: string; name: string; at: string }[]>([])
   const load = useCallback(() => attempt(async () => {
-    const [deletedItems, deletedTasks] = await Promise.all([
-      run(supabase.from('shopping_items').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false })),
-      run(supabase.from('tasks').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false })),
-    ])
-    setItems(deletedItems ?? [])
-    setTasks(deletedTasks ?? [])
+    const lists = await Promise.all(trashed.map(async ({ table, kind, column }) => {
+      const deleted = await run(supabase.from(table).select(`id, deleted_at, name:${column}`).not('deleted_at', 'is', null))
+      return ((deleted ?? []) as unknown as { id: string; deleted_at: string; name: string }[])
+        .map((r) => ({ table, kind, id: r.id, name: r.name, at: r.deleted_at }))
+    }))
+    setRows(lists.flat().sort((a, b) => (a.at > b.at ? -1 : 1)))
   }), [attempt])
   useEffect(() => { if (open) void load() }, [open, load])
-
-  const rows = [
-    ...tasks.map((t) => ({ table: 'tasks', kind: 'Tâche', id: t.id, name: t.title, at: t.deleted_at! })),
-    ...items.map((i) => ({ table: 'shopping_items', kind: 'Course', id: i.id, name: i.label, at: i.deleted_at! })),
-  ].sort((a, b) => (a.at > b.at ? -1 : 1))
 
   return (
     <section className="card">
@@ -182,7 +195,7 @@ function Trash() {
         <ul className="plain">
           {rows.map((r) => (
             <li key={r.id}>
-              <span className="label">{r.name}<span className="due">{r.kind}, supprimée le {longDate(r.at)}</span></span>
+              <span className="label">{r.name}<span className="due">{r.kind}, à la corbeille depuis le {longDate(r.at)}</span></span>
               <button className="quiet small" onClick={async () => {
                 await attempt(() => run(supabase.from(r.table).update({ deleted_at: null }).eq('id', r.id)))
                 void load()
@@ -208,7 +221,7 @@ function BackupSection() {
       <h2>Sauvegarde</h2>
       {household.backup_public_key
         ? <p>{last ? `Dernière sauvegarde : ${longDate(last)}.` : 'Clé enregistrée. La première sauvegarde aura lieu cette nuit.'}</p>
-        : <p>Chaque nuit, une copie chiffrée de vos listes. Il faut d’abord créer la clé qui permet de la relire.</p>}
+        : <p>Chaque nuit, une copie chiffrée de vos données. Il faut d’abord créer la clé qui permet de la relire.</p>}
       {last && stale && <p className="error" role="alert">Aucune sauvegarde depuis plus de deux jours.</p>}
 
       {!secret && !household.backup_public_key && (
@@ -246,13 +259,13 @@ function Restore({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [key, setKey] = useState('')
   const [backup, setBackup] = useState<Backup | null>(null)
-  const kept = (rows: { deleted_at: string | null }[]) => rows.filter((r) => !r.deleted_at).length
+  const kept = (rows: { deleted_at: string | null }[] = []) => rows.filter((r) => !r.deleted_at).length
 
   if (backup) {
     return (
       <div className="notice">
-        <p><b>Sauvegarde du {longDate(backup.exported_at)}</b> : {kept(backup.shopping_items)} courses et {kept(backup.tasks)} tâches.</p>
-        <p>Vos listes reviendront à cet état. Ce qui a été ajouté depuis ira dans la corbeille.</p>
+        <p><b>Sauvegarde du {longDate(backup.exported_at)}</b> : {kept(backup.shopping_items)} courses, {kept(backup.tasks)} tâches{backup.events && `, ${kept(backup.events)} rendez-vous et ${kept(backup.recipes)} recettes`}.</p>
+        <p>Tout reviendra à cet état. Ce qui a été ajouté depuis ira dans la corbeille{backup.events ? '' : ' ; l’agenda et les repas, absents de cette sauvegarde, ne changeront pas'}.</p>
         <button className="danger" onClick={() => attempt(() => run(supabase.rpc('restore_backup', { backup }))).then((ok) => {
           if (!ok) return
           say('Sauvegarde restaurée')
