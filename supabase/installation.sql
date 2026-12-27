@@ -1,5 +1,4 @@
--- Installation complète du lot 1, à coller dans l'éditeur SQL de Supabase. Tout passe, ou rien.
-begin;
+-- Installation complète du lot 1, téléchargée puis exécutée par une courte commande collée dans l'éditeur SQL de Supabase.
 -- Lot 1 : foyer, membres, invitations, courses, tâches, rappels, corbeille, sauvegarde.
 -- Règle d'or : la base décide des droits. L'interface ne fait que les refléter.
 
@@ -615,5 +614,5 @@ select cron.schedule('rappels', '*/5 * * * *', 'select private.call_reminders()'
 select cron.schedule('corbeille', '17 3 * * *', 'select private.purge_trash()');
 
 insert into private.secrets values ('functions_url', 'https://fxstoarjrxwmscfawfrc.supabase.co/functions/v1');
-commit;
-select 'Installation réussie' as resultat;
+-- L'outil de téléchargement ne sert qu'à l'installation.
+drop extension if exists http;
