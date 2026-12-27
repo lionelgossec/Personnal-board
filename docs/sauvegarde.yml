@@ -1,0 +1,44 @@
+# À placer dans le dépôt PRIVÉ de sauvegarde, sous .github/workflows/sauvegarde.yml.
+# Remplacer ADRESSE par https://<projet>.supabase.co/functions/v1/backup.
+# En cas d'échec, GitHub envoie un e-mail au propriétaire du dépôt.
+name: Sauvegarde
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+jobs:
+  sauvegarder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ADRESSE: ADRESSE
+    steps:
+      - name: Télécharger la copie chiffrée
+        run: |
+          jeton=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mon-assistant-sauvegarde" | jq -r .value)
+          echo "::add-mask::$jeton"
+          curl -sS --fail-with-body --retry 3 -H "Authorization: Bearer $jeton" \
+            -H 'Content-Type: application/json' -d '{"action":"export"}' \
+            -o "sauvegarde.age" "$ADRESSE" || { cat sauvegarde.age; exit 1; }
+          head -c 21 sauvegarde.age | grep -q 'age-encryption.org/v1'
+          mv sauvegarde.age "sauvegarde-$(date +%F).age"
+      # Effacée par GitHub au bout de 30 jours, sans trace dans l'historique du dépôt.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: sauvegarde-*.age
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+      - name: Confirmer à l'application
+        run: |
+          jeton=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mon-assistant-sauvegarde" | jq -r .value)
+          echo "::add-mask::$jeton"
+          curl -sSf -H "Authorization: Bearer $jeton" -H 'Content-Type: application/json' \
+            -d '{"action":"confirm"}' "$ADRESSE"

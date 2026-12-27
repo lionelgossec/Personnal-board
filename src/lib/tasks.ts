@@ -1,0 +1,69 @@
+import type { Member, Repeat, Task } from './types'
+
+/** Date locale au format AAAA-MM-JJ. */
+export function localDay(date = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function dayGap(from: string, to: string) {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
+}
+
+const format = (day: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: 'UTC' }).format(new Date(day))
+
+export function dayLabel(day: string, today = localDay()) {
+  const gap = dayGap(today, day)
+  if (gap === 0) return 'Aujourd’hui'
+  if (gap === 1) return 'Demain'
+  if (gap === -1) return 'Hier'
+  if (gap > 1 && gap < 7) {
+    const name = format(day, { weekday: 'long' })
+    return name[0].toUpperCase() + name.slice(1)
+  }
+  const sameYear = day.slice(0, 4) === today.slice(0, 4)
+  return format(day, { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
+}
+
+export function repeatLabel(repeat: Repeat, dueOn: string | null) {
+  if (repeat === 'none' || !dueOn) return ''
+  if (repeat === 'daily') return 'chaque jour'
+  if (repeat === 'weekly') return `chaque ${format(dueOn, { weekday: 'long' })}`
+  return repeat === 'monthly' ? 'chaque mois' : 'chaque année'
+}
+
+export const shortTime = (time: string) => time.slice(0, 5)
+
+export function isOverdue(task: Task, now = new Date()) {
+  if (!task.due_on || task.done_at) return false
+  const today = localDay(now)
+  if (task.due_on !== today) return task.due_on < today
+  if (!task.due_time) return false
+  const minutes = now.getHours() * 60 + now.getMinutes()
+  const [hour, minute] = task.due_time.split(':').map(Number)
+  return hour * 60 + minute < minutes
+}
+
+export function dueLabel(task: Task, now = new Date()) {
+  if (!task.due_on) return 'Sans date'
+  const day = dayLabel(task.due_on, localDay(now)) + (task.due_time ? ` à ${shortTime(task.due_time)}` : '')
+  return [day, repeatLabel(task.repeat, task.due_on)].filter(Boolean).join(', ')
+}
+
+/** Date et heure d'abord, sans date à la fin ; à échéance égale, l'important passe devant. */
+export function byUrgency(a: Task, b: Task) {
+  const key = (t: Task) => `${t.due_on ?? '9999-99-99'} ${t.due_time ?? '24:00'}`
+  if (a.due_on !== b.due_on) return key(a) < key(b) ? -1 : 1
+  if (a.priority !== b.priority) return a.priority === 'high' ? -1 : 1
+  return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : a.created_at < b.created_at ? -1 : 1
+}
+
+export const openTasks = (tasks: Task[]) => tasks.filter((t) => !t.done_at).sort(byUrgency)
+
+export const doneTasks = (tasks: Task[]) =>
+  tasks.filter((t) => t.done_at).sort((a, b) => (a.done_at! > b.done_at! ? -1 : 1))
+
+export function assigneeName(task: Task, members: Member[]) {
+  return members.find((m) => m.id === task.assignee_id)?.display_name ?? 'Nous deux'
+}
