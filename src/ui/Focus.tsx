@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { remember, remembered, useAwake } from '../lib/device'
 import { useHome } from '../lib/store'
-import { duration, durations, workInfo } from '../lib/work'
+import { duration, durations, quietMinutes, workInfo } from '../lib/work'
 import { Sheet } from './Sheet'
 
 type Running = { end: number; item: string | null }
@@ -85,6 +85,8 @@ export function FocusSheet({ focus: { running, start, stop }, onClose }: { focus
     navigator.vibrate?.([300, 150, 300])
   }, [over])
 
+  const minutes = Math.ceil(left / 60_000)
+  const quiet = quietMinutes(minutes)
   const end = () => { stop(); onClose() }
   return (
     <Sheet title={over ? 'C’est fini, bravo' : 'Concentration'} onClose={over || paused !== null ? end : onClose} guard={paused !== null}>
@@ -102,7 +104,7 @@ export function FocusSheet({ focus: { running, start, stop }, onClose }: { focus
         ? <button className="primary big" disabled={!online} onClick={() => { end(); void toggleWork(subject) }}>J’ai fini</button>
         : <button className="primary big" onClick={end}>{over ? 'Fermer' : 'Arrêter'}</button>}
       {subject && <button className="quiet" onClick={end}>{over ? 'Pas encore terminé' : 'Arrêter sans terminer'}</button>}
-      {!over && <p className="hint">Pour tout couper : ouvre le volet du haut, touche Modes, puis Ne pas déranger, et choisis {duration(Math.max(1, Math.ceil(left / 60_000)))}. {awake && 'L’écran reste allumé.'}</p>}
+      {!over && <p className="hint">Pour tout couper : ouvre le volet du haut, touche Modes, puis Ne pas déranger, et choisis {duration(quiet)}{quiet - minutes >= 15 && ' (le volet va d’heure en heure au-delà d’une heure), puis coupe-le à la fin'}. {awake && 'L’écran reste allumé.'}</p>}
     </Sheet>
   )
 }

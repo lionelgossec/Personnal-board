@@ -896,14 +896,16 @@ try {
     await card('Tâches et rendus').locator('li', { hasText: 'Relancer : Devis' }).getByText('Demain à 09:00').waitFor()
 
     // Une durée lance tout de suite ; le temps continue si l'application se ferme.
-    await phone.button('25 min').click()
-    await page.waitForFunction(() => /^24:5\d$/.test(document.querySelector('[role=timer]')?.textContent))
-    await sheet.getByText(/Ne pas déranger, et choisis 25 min/).waitFor()
+    await phone.button('45 min').click()
+    await page.waitForFunction(() => /^44:5\d$/.test(document.querySelector('[role=timer]')?.textContent))
+    await sheet.getByText(/Ne pas déranger, et choisis 45 min\./).waitFor()
     await phone.shot('42-concentration-directe')
     await page.reload()
-    await page.getByRole('button', { name: /^En cours, encore 24:\d\d$/ }).click()
+    await page.getByRole('button', { name: /^En cours, encore 44:\d\d$/ }).click()
     await phone.button('Arrêter').click()
-    await phone.button('25 min').waitFor()
+    await phone.button('1 h 15').click()
+    await sheet.getByText(/choisis 2 h \(.*coupe-le à la fin/).waitFor()
+    await phone.button('Arrêter').click()
 
     // Concentration : minuteur, pause, fini. Le temps suit l'horloge.
     await page.getByRole('list', { name: 'Concentrations prévues' }).locator('.row').first().click()

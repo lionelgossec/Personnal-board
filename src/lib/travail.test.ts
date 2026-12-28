@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { toWork } from './assistant'
 import type { Event, WorkItem } from './types'
-import { alertText, blankWork, countdown, duration, nextToday, sortWork, suggest, tidyWork, workInfo } from './work'
+import { alertText, blankWork, countdown, duration, nextToday, quietMinutes, sortWork, suggest, tidyWork, workInfo } from './work'
 
 const now = '2027-01-05' // un mardi
 const item = (fields: Partial<WorkItem>): WorkItem => ({ ...blankWork, id: fields.title ?? 'x', title: 'x', done_at: null, created_at: '', deleted_at: null, ...fields })
@@ -50,6 +50,8 @@ test('les textes disent la date, le temps prévu et les alertes à venir', () =>
   expect(workInfo(focus, [report, focus], now)).toBe('Demain, 1 h 30, pour Rapport')
   expect([countdown('2027-01-02', now), countdown('2027-01-04', now), countdown('2027-01-08', now)]).toEqual(['Retard 3 j', 'Hier', '3 jours'])
   expect([duration(25), duration(120), duration(65)]).toEqual(['25 min', '2 h', '1 h 05'])
+  // Paliers d'Android : 15, 30, 45, 60, puis d'heure en heure.
+  expect([1, 15, 44, 60, 61, 75, 120, 121].map(quietMinutes)).toEqual([15, 15, 45, 60, 120, 120, 120, 180])
   const noon = new Date(2027, 0, 5, 12)
   expect(alertText({ ...report, alert_days: [7, 3, 0] }, noon)).toBe('Rappel à 8 h : vendredi 8 janvier.')
   expect(alertText({ ...report, alert_days: [3, 1] }, new Date(2027, 0, 5, 7))).toBe('Rappel à 8 h : mardi 5 janvier, jeudi 7 janvier.')
