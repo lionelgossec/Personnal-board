@@ -2,7 +2,7 @@
 
 Tableau de bord familial : l'essentiel de la journée au même endroit, partagé entre les membres du foyer.
 
-> **État : lots 1 et 2 en service, lot 3 en essai.**
+> **État : lots 1, 2 et 3 en service.**
 
 ## Ce que fera l'application
 
@@ -18,7 +18,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 | --- | --- | --- |
 | 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En service |
 | 2 | Agenda simple, repas et recettes, assistant vocal | En service, dictée depuis Claude en essai |
-| 3 | Météo et maison | En essai |
+| 3 | Météo et maison | En service |
 | 4 | Espaces personnels, Google Agenda | À venir |
 | 5 | Idées de repas et de menus par IA | À venir |
 

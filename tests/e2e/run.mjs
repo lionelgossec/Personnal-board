@@ -978,6 +978,21 @@ try {
       await phone.page.waitForTimeout(100)
       assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, path)
     }
+    // Les réglages ramènent à la page d'où l'on vient, à l'accueil si on les ouvre directement.
+    for (const [path, title] of [['agenda', 'Agenda'], ['courses', 'Courses'], ['taches', 'Tâches'], ['recettes', 'Repas']]) {
+      await phone.go(path)
+      await phone.page.getByRole('heading', { name: title, level: 1 }).waitFor()
+      if (path === 'courses') await phone.page.screenshot({ path: `${shots}08-roue-dentee.png` })
+      await phone.button('Réglages').click()
+      await phone.page.getByRole('heading', { name: 'Réglages', level: 1 }).waitFor()
+      if (path === 'courses') await phone.page.reload()
+      await phone.button('Retour').click()
+      await phone.page.getByRole('heading', { name: title, level: 1 }).waitFor()
+      assert.equal(await phone.page.evaluate(() => location.hash), `#/${path}`)
+    }
+    await phone.go('reglages')
+    await phone.button('Retour').click()
+    await phone.page.getByText('Bonjour Alix').waitFor()
     await tablet.noOverflow()
     const desk = await phone.context.newPage()
     await desk.setViewportSize({ width: 1280, height: 800 })
