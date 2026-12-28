@@ -16,7 +16,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 | Lot | Contenu | État |
 | --- | --- | --- |
 | 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En service |
-| 2 | Agenda simple, repas et recettes, assistant vocal | En essai |
+| 2 | Agenda simple, repas et recettes, assistant vocal | En service, dictée depuis Claude en essai |
 | 3 | Modules météo, maison et loisirs | À venir |
 | 4 | Espaces personnels, Google Agenda | À venir |
 | 5 | Idées de repas et de menus par IA | À venir |
@@ -43,7 +43,7 @@ npm run dev
 
 - `src/` : l'application (React, TypeScript, Vite)
 - `supabase/migrations/` : tables, règles d'accès, rappels, corbeille, restauration
-- `supabase/functions/` : invitations, notifications, export chiffré, assistant vocal
+- `supabase/functions/` : invitations, notifications, export chiffré, assistant vocal, connecteur pour Claude
 - `docs/sauvegarde.yml` : automatisation à placer dans le dépôt privé de sauvegarde
 
 ## Sécurité et vie privée
@@ -57,3 +57,5 @@ Ce dépôt est public. Il ne doit jamais contenir :
 L'accès aux données est contrôlé par la base elle-même, pas seulement par l'interface.
 
 L'assistant vocal n'envoie à OpenAI que l'enregistrement dicté et la date du jour, jamais les données du foyer. Il propose, la personne valide. Il s'arrête à 5 $ par mois.
+
+Le connecteur pour Claude (`supabase/functions/claude/`) ajoute des rendez-vous, des tâches et des courses. Il ne peut rien lire, et chacun l'autorise puis le retire depuis l'application.

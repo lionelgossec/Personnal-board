@@ -273,7 +273,7 @@ input:disabled, select:disabled { opacity: 0.55; }
 .chips [aria-pressed='true'] { background: var(--green); color: #fff; }
 .code { font: 700 22px/1.4 ui-monospace, monospace; letter-spacing: 0.06em; }
 input.code { text-transform: uppercase; }
-.code.key { font-size: 15px; letter-spacing: 0; overflow-wrap: anywhere; }
+.code.key, .code.address { font-size: 15px; letter-spacing: 0; overflow-wrap: anywhere; }
 
 .login { display: grid; gap: 16px; align-content: center; min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 24px 18px; }
 

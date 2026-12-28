@@ -9,7 +9,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { zipSync } from 'fflate'
 import { preview } from 'vite'
 import { createDatabase } from '../db/database.ts'
-import { startBackend } from './backend.mjs'
+import { startBackend, token } from './backend.mjs'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const shots = '.tmp/'
@@ -20,7 +20,7 @@ const github = await generateKeyPair('RS256')
 const received = []
 let pushStatus = 201
 // Faux OpenAI : note ce qui lui est envoyé et répond ce que l'essai a préparé.
-const openai = { calls: [], said: '', items: [] }
+const openai = { calls: [], said: '', items: [], refuse: '' }
 const outside = createServer(async (req, res) => {
   if (req.url === '/jwks') return res.end(JSON.stringify({ keys: [{ ...(await exportJWK(github.publicKey)), kid: 'k', alg: 'RS256' }] }))
   const chunks = []
@@ -29,6 +29,10 @@ const outside = createServer(async (req, res) => {
     const body = Buffer.concat(chunks)
     openai.calls.push({ url: req.url, key: req.headers.authorization, body })
     res.setHeader('Content-Type', 'application/json')
+    if (openai.refuse && req.url.endsWith(openai.refuse)) {
+      res.statusCode = 403
+      return res.end(JSON.stringify({ error: { code: 'model_not_found', message: 'Project does not have access to model' } }))
+    }
     return res.end(JSON.stringify(req.url.endsWith('transcriptions')
       ? { text: openai.said, usage: { type: 'duration', seconds: 4 } }
       : {
@@ -119,7 +123,7 @@ try {
       await phone.button(role).click()
       await phone.button('Créer un code').click()
       await phone.page.getByText(`Code pour ${name}`).waitFor()
-      return phone.page.locator('p.code').innerText()
+      return phone.page.locator('p.code:not(.address)').innerText()
     }
     adultCode = await invite('Camille', 'Adulte')
     kioskCode = await invite('iPad du salon', 'iPad partagé')
@@ -336,6 +340,19 @@ try {
     assert.equal((await db.pool.query('select spent from private.ai_usage')).rows[0].spent, String(Math.ceil(4 * 75 + 500 * 0.2 + 100 * 1.2)))
   })
 
+  await step('assistant : un refus d’OpenAI est expliqué et ne compte pas dans le plafond', async () => {
+    const spent = async () => Number((await db.pool.query('select spent from private.ai_usage')).rows[0].spent)
+    for (const [refuse, cost] of [['transcriptions', 0], ['responses', 4 * 75]]) {
+      const before = await spent()
+      openai.refuse = refuse
+      await dictate(phone, 'Ajoute du lait', [])
+      await phone.page.getByText('n’a pas accès au modèle').waitFor()
+      await phone.button('Annuler').click()
+      assert.equal(await spent(), before + cost)
+    }
+    openai.refuse = ''
+  })
+
   await step('assistant : rien à ajouter, puis plafond de 5 $ atteint', async () => {
     const before = await counts()
     await dictate(phone, 'Il fait beau', [])
@@ -351,6 +368,74 @@ try {
     await db.pool.query('update private.ai_usage set spent = 420000')
     await phone.go('reglages')
     await phone.page.getByText('0,42 $ utilisés ce mois-ci').waitFor()
+  })
+
+  await step('Claude : accord donné dans l’application, puis ajout sans rien lire', async () => {
+    const mcp = (jwt, method, params = {}) => fetch(`${backend.url}/functions/v1/claude`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', ...(jwt && { Authorization: `Bearer ${jwt}` }) },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    })
+    const result = async (response) => {
+      const text = await response.text()
+      return JSON.parse(text.startsWith('{') ? text : text.match(/^data: (.*)$/m)[1]).result
+    }
+    // Sans accord : refus, avec l'adresse qui permet à Claude de le demander.
+    const refused = await mcp(null, 'tools/list')
+    assert.equal(refused.status, 401)
+    const where = refused.headers.get('www-authenticate').match(/^Bearer resource_metadata="(.*)"$/)[1]
+    const about = await (await fetch(where)).json()
+    assert.deepEqual([about.resource, about.authorization_servers], [`${backend.url}/functions/v1/claude`, [`${backend.url}/auth/v1`]])
+
+    const page = await phone.context.newPage()
+    await page.route('https://claude.ai/**', (route) => route.fulfill({ body: 'Retour dans Claude' }))
+    // Une autre application que Claude est arrêtée avant toute question.
+    backend.oauth.redirect = 'https://claude.ai.example.com/retour'
+    await page.goto('http://localhost:5480/?authorization_id=autre')
+    await page.getByText('ne vient pas de Claude').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Autoriser' }).count(), 0)
+    backend.oauth.redirect = 'https://claude.ai/api/mcp/auth_callback'
+    await page.goto('http://localhost:5480/?authorization_id=demande')
+    await page.getByRole('button', { name: 'Autoriser' }).waitFor()
+    await page.screenshot({ path: `${shots}21-claude-accord.png` })
+    await page.getByRole('button', { name: 'Autoriser' }).click()
+    await page.getByText('Retour dans Claude').waitFor()
+    assert.match(page.url(), /code=essai/)
+    assert.deepEqual(backend.oauth.answers, ['approve'])
+    await page.close()
+
+    const alix = (await db.pool.query(`select id from auth.users where email = 'alix@example.com'`)).rows[0].id
+    // Le jeton de l'application elle-même n'ouvre pas ce connecteur.
+    assert.equal((await mcp(token(alix), 'tools/list')).status, 401)
+    const jwt = token(alix, { client_id: 'client-claude' })
+    const opened = await result(await mcp(jwt, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'essai', version: '1' } }))
+    assert.equal(opened.serverInfo.name, 'mon-assistant')
+    const { tools } = await result(await mcp(jwt, 'tools/list'))
+    assert.deepEqual(tools.map((t) => t.name), ['ajouter'])
+    const call = async (items) => result(await mcp(jwt, 'tools/call', { name: 'ajouter', arguments: { items } }))
+    const before = await counts()
+    const done = await call([
+      { kind: 'event', title: 'Dentiste', date: day(2), time: '14:30' },
+      { kind: 'task', title: 'Appeler l’école', person: 'Camille' },
+      { kind: 'shopping', title: 'Farine', quantity: '1 kg' },
+    ])
+    assert.equal(done.content[0].text, '3 éléments ajoutés.')
+    const unknown = await call([{ kind: 'task', title: 'Rien', person: 'Zoé' }])
+    assert.ok(unknown.isError)
+    assert.match(unknown.content[0].text, /Personne inconnue : Zoé. Rien n'a été ajouté/)
+    assert.ok((await call([{ kind: 'event', title: 'Sans date' }])).isError)
+    const after = await counts()
+    assert.deepEqual([after.e - before.e, after.t - before.t, after.s - before.s], [1, 1, 1])
+    const read = await fetch(`${backend.url}/rest/v1/tasks?select=*`, { headers: { Authorization: `Bearer ${jwt}` } })
+    assert.deepEqual(await read.json(), [])
+
+    await phone.go('')
+    await phone.go('reglages')
+    await phone.page.getByText('jamais lire').scrollIntoViewIfNeeded()
+    await phone.shot('22-claude-reglages')
+    await phone.button('Déconnecter Claude').click()
+    await phone.button('Copier l’adresse').waitFor()
+    await phone.wake()
   })
 
   await step('l’iPad montre tout, ajoute un rendez-vous, sans modifier', async () => {

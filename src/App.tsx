@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { authorizationId } from './lib/claude'
 import { syncPush } from './lib/push'
 import { useHome, useStore } from './lib/store'
 import { Agenda } from './pages/Agenda'
+import { ClaudeConsent } from './pages/ClaudeConsent'
 import { PhoneHome, WideHome } from './pages/Home'
 import { Login } from './pages/Login'
 import { Meals } from './pages/Meals'
@@ -53,7 +55,8 @@ export function App() {
   const { snapshot, toast, say } = useStore()
   return (
     <>
-      {snapshot === undefined ? <p className="empty center">Ouverture…</p> : snapshot ? <Shell /> : <Login />}
+      {snapshot === undefined ? <p className="empty center">Ouverture…</p> : !snapshot ? <Login />
+        : authorizationId ? <ClaudeConsent id={authorizationId} /> : <Shell />}
       <div className="toast-area" role="status">
         {toast && (
           <div className="toast">

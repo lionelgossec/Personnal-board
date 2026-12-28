@@ -6,12 +6,12 @@ import { createServer } from 'node:http'
 const SECRET = 'service-local'
 const quote = (name) => `"${name.replace(/"/g, '')}"`
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-const token = (id) => `${b64({ alg: 'none' })}.${b64({ sub: id, exp: Math.floor(Date.now() / 1000) + 3600 })}.x`
-const subject = (jwt) => {
+export const token = (id, claims = {}) => `${b64({ alg: 'none' })}.${b64({ ...claims, sub: id, exp: Math.floor(Date.now() / 1000) + 3600 })}.x`
+const claimsOf = (jwt) => {
   try {
-    return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url')).sub
+    return JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url'))
   } catch {
-    return null
+    return {}
   }
 }
 
@@ -36,7 +36,27 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     access_token: token(user.id), token_type: 'bearer', expires_in: 3600, refresh_token: user.id, user: account(user),
   })
 
-  async function auth(path, url, body, method) {
+  // Serveur de connexion pour Claude : la demande en cours, puis l'accord donné.
+  const oauth = { redirect: 'https://claude.ai/api/mcp/auth_callback', grants: [], answers: [] }
+  const claude = { id: 'client-claude', name: 'Claude', uri: '', logo_uri: '' }
+
+  async function auth(path, url, body, method, user) {
+    if (path === 'user' && method === 'GET') {
+      const found = (await db.pool.query('select * from auth.users where id = $1', [user])).rows[0]
+      return found ? [200, account(found)] : [401, { error_code: 'bad_jwt', msg: 'invalid' }]
+    }
+    if (path === 'user/oauth/grants') {
+      if (method === 'DELETE') oauth.grants = []
+      return [200, oauth.grants]
+    }
+    if (path.endsWith('/consent')) {
+      oauth.answers.push(body.action)
+      if (body.action === 'approve') oauth.grants = [{ client: claude, scopes: [], granted_at: new Date().toISOString() }]
+      return [200, { redirect_url: `${oauth.redirect}?code=essai` }]
+    }
+    if (path.startsWith('oauth/authorizations/')) {
+      return [200, { authorization_id: path.split('/').pop(), redirect_uri: oauth.redirect, client: claude, user: { id: user, email: '' }, scope: '' }]
+    }
     if (path === 'token') {
       const [sql, values] = url.searchParams.get('grant_type') === 'password'
         ? ['select * from auth.users where email = $1 and password = $2', [body.email, body.password]]
@@ -58,7 +78,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
 
   async function rpc(name, body, user, role) {
     const args = Object.keys(body ?? {})
-    const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+    const isObject = (v) => (Array.isArray(v) ? v.some(isObject) : v !== null && typeof v === 'object')
     const values = args.map((a) => (isObject(body[a]) ? JSON.stringify(body[a]) : body[a]))
     const call = `${quote(name)}(${args.map((a, i) => `${quote(a)} => $${i + 1}`)})`
     const result = await db.as(user, `select * from ${call}`, values, role)
@@ -107,7 +127,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     return [200, result.rows[0].rows]
   }
 
-  const functions = Object.fromEntries(['invitation', 'push', 'backup', 'assistant'].map((name, i) => [name, functionPort + i]))
+  const functions = Object.fromEntries(['invitation', 'push', 'backup', 'assistant', 'claude'].map((name, i) => [name, functionPort + i]))
   const children = Object.entries(functions).map(([name, p]) =>
     spawn('node_modules/.bin/deno', ['run', '-A', '--no-lock', `supabase/functions/${name}/index.ts`], {
       stdio: ['ignore', 'ignore', process.env.VERBOSE ? 'inherit' : 'ignore'],
@@ -139,20 +159,22 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     try {
       if (api === 'functions') {
         const headers = {}
-        for (const h of ['authorization', 'apikey', 'content-type', 'x-cron-secret']) {
+        for (const h of ['authorization', 'apikey', 'accept', 'content-type', 'mcp-protocol-version', 'x-cron-secret']) {
           if (req.headers[h]) headers[h] = req.headers[h]
         }
-        const answer = await fetch(`http://127.0.0.1:${functions[path]}`, { method: req.method, headers, body: raw })
-        res.writeHead(answer.status, { ...cors, 'Content-Type': answer.headers.get('content-type') })
+        const answer = await fetch(`http://127.0.0.1:${functions[parts[0]]}/${path}`, { method: req.method, headers, body: raw.length ? raw : undefined })
+        const challenge = answer.headers.get('www-authenticate')
+        res.writeHead(answer.status, { ...cors, 'Content-Type': answer.headers.get('content-type') ?? '', ...(challenge && { 'WWW-Authenticate': challenge }) })
         return res.end(Buffer.from(await answer.arrayBuffer()))
       }
       const body = raw.length ? JSON.parse(raw) : null
       const bearer = (req.headers.authorization ?? '').replace('Bearer ', '')
-      if (api === 'auth') return reply(...(await auth(path, url, body, req.method)))
+      const claims = claimsOf(bearer)
+      const user = claims.sub ?? null
+      if (api === 'auth') return reply(...(await auth(path, url, body, req.method, user)))
       if (api !== 'rest') return reply(404, { message: 'absent de la doublure' })
-      const user = subject(bearer)
       const role = bearer === SECRET ? 'service_role' : user ? 'authenticated' : 'anon'
-      return reply(...(await rest(path, url, body, req.method, user, role)))
+      return reply(...(await rest(path, url, body, req.method, user && { sub: user, client_id: claims.client_id }, role)))
     } catch (error) {
       if (process.env.VERBOSE) console.error(req.method, req.url, error.message)
       reply(error.code === '42501' ? 403 : 400, { message: error.message, code: error.code })
@@ -167,6 +189,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     throw new Error(`La fonction du port ${p} ne démarre pas`)
   }))
   return {
+    oauth,
     url: `http://127.0.0.1:${port}`,
     stop() {
       children.forEach((child) => child.kill())
