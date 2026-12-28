@@ -59,6 +59,25 @@ export function toProposals(heard: Heard[], me: Member, members: Member[]): Prop
 export const toWork = (heard: HeardWork[]): Proposal[] =>
   heard.map(({ date, time, ...rest }) => ({ kind: 'work', work: { ...blankWork, ...rest, due_on: date, start_time: time } }))
 
+/** L'assistant s'est trompé de côté : le même élément, au travail plutôt qu'au foyer, ou l'inverse. Les courses restent au foyer. */
+export function otherSide(p: Proposal, me: Member): Proposal {
+  if (p.kind === 'event') {
+    const { title, starts_on, start_time = null, end_time = null } = p.event
+    return { kind: 'work', work: { ...blankWork, kind: 'meeting', title, due_on: starts_on, start_time, end_time, alert: 'hour' } }
+  }
+  if (p.kind === 'task') {
+    const { title, due_on = null, due_time = null } = p.task
+    return { kind: 'work', work: { ...blankWork, kind: due_on && due_time ? 'reminder' : 'task', title, due_on, start_time: due_time } }
+  }
+  if (p.kind === 'work') {
+    const { kind, title, due_on, start_time, end_time } = p.work
+    return (kind === 'meeting' || kind === 'focus') && due_on
+      ? { kind: 'event', event: { title, starts_on: due_on, start_time, end_time, reminder: 'hour', assignee_id: me.id } }
+      : { kind: 'task', task: { title, due_on, due_time: due_on && start_time, assignee_id: me.id } }
+  }
+  return p
+}
+
 export function describe(proposal: Proposal, members: Member[]) {
   const forWhom = (id: string | null | undefined) =>
     `pour ${members.find((m) => m.id === id)?.display_name ?? 'vous deux'}`

@@ -20,7 +20,7 @@ const github = await generateKeyPair('RS256')
 const received = []
 let pushStatus = 201
 // Faux OpenAI : note ce qui lui est envoyé et répond ce que l'essai a préparé.
-const openai = { calls: [], said: '', items: [], recipes: null, refuse: '' }
+const openai = { calls: [], said: '', items: [], work: undefined, recipes: null, refuse: '' }
 const outside = createServer(async (req, res) => {
   if (req.url === '/jwks') return res.end(JSON.stringify({ keys: [{ ...(await exportJWK(github.publicKey)), kid: 'k', alg: 'RS256' }] }))
   const chunks = []
@@ -36,7 +36,7 @@ const outside = createServer(async (req, res) => {
     return res.end(JSON.stringify(req.url.endsWith('transcriptions')
       ? { text: openai.said, usage: { type: 'duration', seconds: 4 } }
       : {
-        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(openai.recipes ? { recipes: openai.recipes } : { items: openai.items }) }] }],
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(openai.recipes ? { recipes: openai.recipes } : { items: openai.items, work: openai.work }) }] }],
         usage: { input_tokens: 500, output_tokens: 100 },
       }))
   }
@@ -1357,6 +1357,91 @@ try {
     await page.setViewportSize(before)
   })
 
+  await step('ajout rapide : les deux raccourcis, écrire puis ranger, parler et laisser trier', async () => {
+    const { page } = phone
+    const manifest = await (await fetch('http://localhost:5480/manifest.webmanifest')).json()
+    assert.deepEqual(manifest.shortcuts.map((s) => [s.name, s.url]), [['Ajouter', './#/ajouter'], ['Parler', './#/parler']])
+    for (const s of manifest.shortcuts) assert.equal((await fetch(`http://localhost:5480/${s.icons[0].src}`)).headers.get('content-type'), 'image/png')
+
+    // Écrire, à froid : l'IA n'est jamais appelée.
+    openai.calls.length = 0
+    await page.goto('about:blank')
+    await page.goto('http://localhost:5480/#/ajouter')
+    const field = page.getByRole('textbox', { name: 'Quoi ajouter ?' })
+    const place = (name) => page.getByRole('group', { name: 'Où le ranger ?' }).getByRole('button', { name: new RegExp(`^${name}`) })
+    const sheet = page.getByRole('dialog').last()
+    await field.waitFor()
+    assert.equal(await field.evaluate((e) => e === document.activeElement), true)
+    const before = await counts()
+    const added = async () => { const now = await counts(); return [now.e - before.e, now.t - before.t, now.s - before.s] }
+    await place('Tâche').click()
+    assert.deepEqual(await added(), [0, 0, 0])
+    await field.fill('Rendre les livres')
+    await page.screenshot({ path: `${shots}50-ajout-rapide.png` })
+    await place('Tâche').click()
+    await page.locator('.toast', { hasText: 'Tâche ajoutée' }).getByRole('button', { name: 'Compléter' }).click()
+    assert.equal(await sheet.locator('input').first().inputValue(), 'Rendre les livres')
+    await sheet.getByRole('button', { name: 'Annuler' }).click()
+    assert.equal(await field.inputValue(), '')
+    await field.fill('Dentiste rapide')
+    await place('Rendez-vous').click()
+    assert.equal(await sheet.getByLabel('Rendez-vous').first().inputValue(), 'Dentiste rapide')
+    await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+    await page.getByText('Rendez-vous enregistré').waitFor()
+    await field.fill('Éponges')
+    await place('Courses').click()
+    await page.getByText('Ajouté aux courses').waitFor()
+    await field.fill('Note de frais')
+    await place('Travail').click()
+    await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+    await page.getByText('Ajouté au travail').waitFor()
+    assert.deepEqual(await added(), [1, 1, 1])
+    assert.equal(openai.calls.length, 0)
+
+    // Parler : le micro s'ouvre seul, à froid comme application déjà ouverte.
+    await db.pool.query('delete from private.ai_usage')
+    Object.assign(openai, {
+      said: 'Coiffeur demain à 17 heures, et au boulot rapport dans dix jours et réunion demain à 14 heures',
+      items: [heard('event', 'Coiffeur rapide', { date: day(1), time: '17:00' }), heard('event', 'Réunion rapide', { date: day(1), time: '14:00' })],
+      work: [{ kind: 'document', title: 'Rapport rapide', date: day(10), time: null, end_time: null, minutes: null, place: null, alert_days: null, waiting: null }],
+    })
+    for (const cold of [true, false]) {
+      if (cold) await page.goto('about:blank')
+      await page.goto('http://localhost:5480/#/parler')
+      await page.getByText('Je t’écoute').waitFor()
+      assert.equal(await page.evaluate(() => location.hash), '#/ajouter')
+      await page.waitForTimeout(500)
+      if (cold) {
+        await page.locator('.sheet .quiet', { hasText: /^Annuler$/ }).click()
+        await page.getByRole('dialog').waitFor({ state: 'detached' })
+      }
+    }
+    await phone.button('J’ai fini').click()
+    await page.getByText('Je peux ajouter').waitFor()
+    await page.locator('.proposal', { hasText: 'Rapport rapide' }).getByText('Travail · À rendre').waitFor()
+    // Rangée du mauvais côté : un appui la remet au travail.
+    await page.locator('.proposal', { hasText: 'Réunion rapide' }).getByRole('button', { name: 'Mettre au travail' }).click()
+    await page.locator('.proposal', { hasText: 'Réunion rapide' }).getByText('Travail · Rendez-vous').waitFor()
+    await page.screenshot({ path: `${shots}51-ajout-rapide-voix.png` })
+    await phone.button('Valider').click()
+    await page.getByText('C’est ajouté').waitFor()
+    assert.deepEqual(await added(), [2, 1, 1])
+    assert.deepEqual((await db.pool.query(`select kind from work_items where title like '% rapide' order by kind::text`)).rows.map((r) => r.kind), ['document', 'meeting'])
+    const sent = JSON.parse(openai.calls[1].body)
+    assert.deepEqual(sent.text.format.schema.required, ['items', 'work'])
+    assert.doesNotMatch(JSON.stringify(sent), /Alix|Camille|Note de frais|Dentiste/)
+    openai.work = undefined
+    await phone.button('Retour').click()
+    await page.getByText('Bonjour Alix').waitFor()
+
+    // L'iPad partagé ne connaît pas le travail.
+    await tablet.go('ajouter')
+    await tablet.page.getByRole('group', { name: 'Où le ranger ?' }).waitFor()
+    assert.equal(await tablet.page.getByRole('button', { name: /^Travail/ }).count(), 0)
+    await tablet.page.screenshot({ path: `${shots}52-ajout-rapide-ipad.png` })
+    await tablet.go('')
+  })
+
   await step('accueil et mise en page', async () => {
     await phone.go('')
     await phone.page.getByText('Bonjour Alix').waitFor()
@@ -1365,7 +1450,7 @@ try {
     const { width } = phone.page.viewportSize()
     for (const height of [850, 560]) {
       await phone.page.setViewportSize({ width, height })
-      for (const path of ['', 'maison', 'travail', 'agenda', 'repas', 'recettes', 'courses', 'taches']) {
+      for (const path of ['', 'maison', 'travail', 'agenda', 'repas', 'recettes', 'courses', 'taches', 'ajouter']) {
         await phone.go(path)
         await phone.page.locator('.dock').waitFor()
         await phone.page.waitForTimeout(100)

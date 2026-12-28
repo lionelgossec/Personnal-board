@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { authorizationId } from './lib/claude'
 import { syncPush } from './lib/push'
 import { dueHouse } from './lib/house'
-import { goBack, keptScroll } from './lib/nav'
+import { goBack, keptScroll, replaceHash } from './lib/nav'
 import { useHome, useStore } from './lib/store'
 import { Agenda } from './pages/Agenda'
 import { ClaudeConsent } from './pages/ClaudeConsent'
@@ -10,6 +10,7 @@ import { PhoneHome, WideHome } from './pages/Home'
 import { House, houseOver } from './pages/House'
 import { Login } from './pages/Login'
 import { Meals } from './pages/Meals'
+import { Quick } from './pages/Quick'
 import { Cooking, cookingOver } from './pages/Cooking'
 import { Settings } from './pages/Settings'
 import { TaskLists } from './pages/Tasks'
@@ -108,6 +109,9 @@ function Shell() {
     meteo: { title: 'Météo', over: date, body: <Weather /> },
     maison: { title: 'Maison', over: houseOver(dueHouse(homeItems).length), body: <House /> },
     ...(me.role === 'owner' && { travail: { title: 'Travail', over: 'Visible par toi seul', body: <Work /> } }),
+    // Les deux raccourcis de l'icône : écrire, ou parler tout de suite.
+    ajouter: { title: 'Ajouter', over: 'Écris ou parle, puis range', body: <Quick /> },
+    parler: { title: 'Ajouter', over: 'Écris ou parle, puis range', body: <Quick talk /> },
     reglages: { title: 'Réglages', over: 'Mon Assistant', body: <Settings /> },
   } as Record<string, { title: string; over: string; body: ReactNode }>)[path] ?? {
     title: kiosk ? date : `Bonjour ${me.display_name}`,
@@ -115,7 +119,9 @@ function Shell() {
     body: roomy ? <WideHome /> : <PhoneHome />,
   }
   // Sur l'iPad partagé, le menu est caché : chaque page ramène à l'accueil.
-  const back = !!cooking || path === 'reglages' || path === 'meteo' || (kiosk && wide && path !== '')
+  // Ouvert par une icône, parfois plusieurs fois de suite : « Retour » mène à l'accueil, pas au même écran.
+  const quick = path === 'ajouter' || path === 'parler'
+  const back = !!cooking || path === 'reglages' || path === 'meteo' || quick || (kiosk && wide && path !== '')
   // L'onglet allumé : la météo se lit depuis l'accueil, les recettes et l'historique depuis les repas.
   const tab = path === 'meteo' ? '' : cooking || path === 'recettes' || path === 'historique' ? 'repas' : path
   const place = tabs.find((p) => p.path === path)?.name ?? { recettes: 'Recettes', historique: 'Historique des repas' }[path] ?? page.title
@@ -137,7 +143,7 @@ function Shell() {
         <header className="top">
           <div><p>{page.over}</p><h1 ref={heading} tabIndex={-1}>{page.title}</h1></div>
           {back ? (
-            <button className="icon" aria-label="Retour" onClick={() => goBack(cooking ? '#/repas' : '#/')}><Icon name="back" /></button>
+            <button className="icon" aria-label="Retour" onClick={() => (quick ? replaceHash('#/') : goBack(cooking ? '#/repas' : '#/'))}><Icon name="back" /></button>
           ) : (
             <a className="icon" href="#/reglages" aria-label="Réglages"><Icon name="settings" /></a>
           )}

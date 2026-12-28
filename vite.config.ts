@@ -23,6 +23,11 @@ export default defineConfig({
         display: 'standalone',
         background_color: '#FBF6EA',
         theme_color: '#FBF6EA',
+        // Appui long sur l'icône ; chacun peut être glissé sur l'écran d'accueil et devenir une icône.
+        shortcuts: [
+          { name: 'Ajouter', url: './#/ajouter', icons: [{ src: 'raccourci-ajouter.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] },
+          { name: 'Parler', url: './#/parler', icons: [{ src: 'raccourci-parler.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] },
+        ],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
