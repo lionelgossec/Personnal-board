@@ -56,7 +56,7 @@ test('tout ou rien : une erreur n’ajoute aucun élément', async () => {
 
 test('le jeton de Claude ne lit et ne change rien', async () => {
   for (const user of [owner, adult]) {
-    for (const table of ['households', 'members', 'shopping_items', 'tasks', 'events', 'recipes', 'meals']) {
+    for (const table of ['households', 'members', 'shopping_items', 'tasks', 'events', 'recipes', 'meals', 'school_holidays']) {
       expect((await withClaudeToken(user, `select * from ${table}`)).rowCount, table).toBe(0)
     }
     expect((await withClaudeToken(user, 'select id from invitations')).rowCount).toBe(0)

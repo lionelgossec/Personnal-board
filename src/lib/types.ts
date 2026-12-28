@@ -47,9 +47,17 @@ export type Event = {
   start_time: string | null
   end_time: string | null
   reminder: Reminder
+  repeat: 'none' | 'weekly'
+  repeat_until: string | null
+  skip_holidays: boolean
+  /** Séances retirées une par une. */
+  skipped_on: string[]
   created_at: string
   deleted_at: string | null
 }
+
+/** Premier et dernier jour sans classe. */
+export type Holiday = { starts_on: string; ends_on: string }
 
 export type Recipe = {
   id: string

@@ -4,8 +4,8 @@ import { mealName } from '../lib/meals'
 import { toBuy } from '../lib/shopping'
 import { useHome } from '../lib/store'
 import { openTasks } from '../lib/tasks'
-import type { Event, Task } from '../lib/types'
-import { EventRow, EventSheet } from '../ui/Events'
+import type { Task } from '../lib/types'
+import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { ShoppingList } from '../ui/Shopping'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 import { VoiceButton } from '../ui/Voice'
@@ -13,9 +13,10 @@ import { MealWeek } from './Meals'
 import { TaskLists } from './Tasks'
 
 function TodayCard() {
-  const { events, loaded, online } = useHome()
-  const [editing, setEditing] = useState<Event | null>(null)
-  const list = eventsOn(events, today())
+  const { events, holidays, loaded, online } = useHome()
+  const [editing, setEditing] = useState<EventDraft | null>(null)
+  const day = today()
+  const list = eventsOn(events, day, holidays)
   return (
     <section className="card">
       <header className="card-head">
@@ -25,7 +26,7 @@ function TodayCard() {
       {!loaded
         ? <p className="empty">{online ? 'Chargement…' : 'L’agenda reviendra avec le réseau.'}</p>
         : list.length
-          ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} onEdit={setEditing} />)}</ul>
+          ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} onEdit={(event) => setEditing({ ...event, day })} />)}</ul>
           : <p className="empty">Rien de prévu.</p>}
       {editing && <EventSheet event={editing} onClose={() => setEditing(null)} />}
     </section>

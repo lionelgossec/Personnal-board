@@ -112,7 +112,7 @@ describe('rappels de rendez-vous', () => {
       // Même calcul que la base, vérifié à une date fixe grâce à une copie de l'expression.
       const sql = (await db.pool.query(`select prosrc from pg_proc where proname = 'due_event_reminders'`)).rows[0].prosrc
       const expression = sql.match(/select \((case[\s\S]*?end)\) at time zone/)[1]
-      return (await db.pool.query(`select (${expression})::text as t from events e where id = $1`, [id])).rows[0].t
+      return (await db.pool.query(`select (${expression})::text as t from events e cross join lateral (select e.starts_on as day) o where id = $1`, [id])).rows[0].t
     }
     expect(await at({ reminder: 'eve', start_time: '09:00' })).toBe('2099-01-04 18:00:00')
     expect(await at({ reminder: 'hour' })).toBe('2099-01-05 08:00:00')
