@@ -848,6 +848,146 @@ try {
     await tablet.go('')
   })
 
+  await step('travail : privé, dates à tenir, proposition, concentration, voix, Claude', async () => {
+    const { page } = phone
+    const sheet = page.getByRole('dialog').last()
+    const card = (title) => page.locator('section.card', { has: page.getByRole('heading', { name: title, exact: true }) })
+    await phone.go('travail')
+    await page.getByText('Visible par toi seul').waitFor()
+    const add = async (kind, title, date) => {
+      await phone.button('Ajouter').click()
+      await sheet.getByRole('button', { name: kind, exact: true }).click()
+      await sheet.getByLabel(kind === 'À rendre' ? 'Document à rendre' : kind === 'Réponse' ? 'Réponse à quoi, ou de qui ?' : 'Nom').fill(title)
+      if (date !== undefined) await sheet.locator('input[type=date]').fill(date)
+    }
+    const save = async () => {
+      await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+      await page.getByText('Ajouté au travail').waitFor()
+    }
+    // Assez loin pour contenir un jour de semaine libre.
+    await add('À rendre', 'Rapport trimestriel', day(6))
+    await sheet.getByText(/Rappel à 8 h : .*,.*,/).waitFor()
+    await phone.shot('40-travail-ajout')
+    await save()
+    await add('Réponse', 'Devis du fournisseur', day(-1))
+    await sheet.getByText('Aucune alerte à venir').waitFor()
+    await save()
+    await add('Rendez-vous', 'Point du soir', day(0))
+    await sheet.getByLabel('Début').fill('23:58')
+    await sheet.getByLabel('Lieu ou lien').fill('https://visio.example/abc')
+    await sheet.getByRole('link', { name: 'Ouvrir le lien' }).waitFor()
+    await save()
+    await add('Tâche', 'Trier les dossiers')
+    await save()
+    await card('Dates à tenir').locator('li', { hasText: 'Rapport trimestriel' }).getByText('6 jours').waitFor()
+    await card('Dates à tenir').locator('li', { hasText: 'Devis' }).getByText('Hier').waitFor()
+    await card('Ma journée').getByText('Point du soir').waitFor()
+    await card('À faire').getByText('Sans date').waitFor()
+
+    // Proposition : réserver du temps, puis relancer.
+    await page.getByText('tu n’as pas prévu de temps').waitFor()
+    await phone.shot('41-travail')
+    await phone.button('Réserver ce temps').click()
+    await page.getByText('Temps de concentration réservé').waitFor()
+    await card('Dates à tenir').getByText('1 h 30 de prévu').waitFor()
+    await phone.button('Me le rappeler').click()
+    await page.getByText('Rappel ajouté pour demain').waitFor()
+    assert.equal(await page.locator('.suggestion').count(), 0)
+    await phone.button('À venir').click()
+    await card('Demain').getByText('Relancer : Devis').waitFor()
+    await phone.shot('42-travail-a-venir')
+
+    // Concentration : minuteur, pause, fini. Le temps suit l'horloge.
+    await page.locator('.row', { hasText: 'Concentration' }).first().click()
+    await phone.button('Démarrer maintenant').click()
+    const left = page.getByRole('timer')
+    await page.waitForFunction(() => /^1:29:5\d$/.test(document.querySelector('[role=timer]')?.textContent))
+    await phone.button('Pause').click()
+    const kept = await left.innerText()
+    await page.waitForTimeout(1300)
+    assert.equal(await left.innerText(), kept)
+    await phone.button('Reprendre').click()
+    await phone.shot('43-concentration')
+    await phone.button('J’ai fini').click()
+    await page.locator('.toast', { hasText: 'Fait' }).waitFor()
+    await phone.button('Fait').click()
+    await phone.tick('Rapport trimestriel').waitFor()
+    await phone.undo()
+    await page.getByText('Rien de terminé').waitFor()
+
+    // Modifier, cocher.
+    await phone.button('Aujourd’hui').click()
+    await card('Dates à tenir').locator('.row', { hasText: 'Rapport trimestriel' }).click()
+    await phone.button('1 semaine avant').click()
+    await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+    await page.locator('.toast', { hasText: 'Modifié' }).waitFor()
+    assert.deepEqual((await db.pool.query(`select alert_days from work_items where kind = 'document'`)).rows[0].alert_days, [7, 3, 1, 0])
+    await phone.tick('Trier les dossiers').click()
+    await page.locator('.toast', { hasText: 'Fait' }).waitFor()
+    await card('À faire').waitFor({ state: 'detached' })
+
+    // La voix depuis cet onglet reste dans cet onglet.
+    await db.pool.query('delete from private.ai_usage')
+    const before = await counts()
+    openai.calls.length = 0
+    openai.said = 'Bilan à rendre dans dix jours, et réunion budget demain à 14 heures'
+    openai.items = [
+      { kind: 'document', title: 'Bilan', date: day(10), time: null, end_time: null, minutes: null, place: null, alert_days: [3], waiting: null },
+      { kind: 'meeting', title: 'Réunion budget', date: day(1), time: '14:00', end_time: null, minutes: null, place: 'Visio', alert_days: null, waiting: null },
+    ]
+    await phone.button('Parler').click()
+    await page.getByText('confidentiel pour ton entreprise').waitFor()
+    await page.waitForTimeout(400)
+    await phone.button('J’ai fini').click()
+    await page.getByText('Je peux ajouter').waitFor()
+    await page.locator('.proposal', { hasText: 'Bilan' }).getByText('alertes : 3 jours avant').waitFor()
+    await phone.shot('44-travail-voix')
+    await page.locator('.proposal', { hasText: 'Bilan' }).getByRole('button', { name: 'Corriger' }).click()
+    await sheet.getByLabel('Document à rendre').fill('Bilan annuel')
+    await sheet.getByRole('button', { name: 'Enregistrer' }).click()
+    await phone.button('Valider').click()
+    await page.getByText('C’est ajouté').waitFor()
+    assert.deepEqual(await counts(), before)
+    assert.match(openai.calls[1].body.toString(), /espace de travail personnel/)
+    assert.doesNotMatch(openai.calls[1].body.toString(), /Devis|Rapport trimestriel|Alix/)
+    await card('Dates à tenir').getByText('Bilan annuel').waitFor()
+
+    // Claude, avec le jeton du responsable.
+    const alix = (await db.pool.query(`select id from auth.users where email = 'alix@example.com'`)).rows[0].id
+    const claude = async (item) => (await fetch(`${backend.url}/functions/v1/claude`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', Authorization: `Bearer ${token(alix, { client_id: 'client-claude' })}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ajouter', arguments: { items: [item] } } }),
+    })).text()
+    assert.match(await claude({ kind: 'work', type: 'answer', title: 'Avis du service juridique', date: day(3), waiting: true }), /C'est ajouté/)
+    assert.match(await claude({ kind: 'work', type: 'focus', title: 'Écrire', date: day(3) }), /time manquant/)
+    await phone.wake()
+    await card('Dates à tenir').getByText('Avis du service juridique').waitFor()
+
+    // Sur l'accueil, une seule ligne ; rien chez les autres, ni dans l'agenda commun.
+    await phone.go('')
+    await page.locator('.today li', { hasText: 'Point du soir' }).getByText('Travail').waitFor()
+    await phone.shot('45-accueil-travail')
+    await page.locator('.today a.row').click()
+    await page.getByRole('heading', { name: 'Travail', level: 1 }).waitFor()
+    await phone.go('agenda')
+    await page.locator('.days').waitFor()
+    assert.equal(await page.getByText('Point du soir').count(), 0)
+    for (const other of [second, tablet]) {
+      await other.go('travail')
+      await other.wake()
+      await other.page.waitForTimeout(400)
+      assert.equal(await other.page.getByRole('heading', { name: 'Travail', level: 1 }).count(), 0)
+      assert.equal(await other.page.locator('nav a', { hasText: 'Travail' }).count(), 0)
+      assert.equal(await other.page.getByText(/Point du soir|Rapport trimestriel/).count(), 0)
+      await other.go('')
+    }
+    // Rien ne reste sur l'appareil.
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /Point du soir|Rapport trimestriel/)
+    await db.pool.query(`delete from work_items where title <> 'Point du soir'`)
+    await phone.wake()
+  })
+
   await step('barre du bas : cinq onglets visibles, Maison en faisant glisser', async () => {
     const { page } = phone
     const bar = page.locator('nav .menu-tabs')
@@ -868,7 +1008,7 @@ try {
     await bar.evaluate((el) => { el.scrollLeft = 999 })
     await page.locator('.menu-more.before').waitFor()
     await page.locator('.menu-more.after').waitFor({ state: 'detached' })
-    assert.deepEqual(await visible(), ['Agenda', 'Courses', 'Tâches', 'Repas', 'Maison'])
+    assert.deepEqual(await visible(), ['Courses', 'Tâches', 'Repas', 'Maison', 'Travail'])
     await page.locator('nav').getByRole('link', { name: 'Maison' }).click()
     await page.getByRole('heading', { name: 'Maison', level: 1 }).waitFor()
     // Par la tuile de l'accueil aussi, l'onglet ouvert se voit.
@@ -1105,6 +1245,18 @@ try {
     }
     assert.equal(read(received[0]).title, 'Sortir les poubelles')
 
+    // Travail : seul le responsable est prévenu, avec ce qu'il faut savoir.
+    received.length = 0
+    await db.pool.query(`insert into work_items (member_id, kind, title, due_on, start_time, place, due_set_at)
+      select m.id, 'meeting', 'Comité', x::date, x::time, 'Salle 2', now() - interval '1 day' from members m,
+      (select date_trunc('minute', now() at time zone 'Europe/Paris') + interval '10 minutes' as x) d where m.display_name = 'Alix'`)
+    assert.deepEqual(await (await fn('push', { action: 'remind' }, { 'x-cron-secret': cron })).json(), { sent: 1, retry: 0 })
+    assert.equal(received[0].url, '/Alix')
+    const notice = read(received[0])
+    assert.deepEqual([notice.title, notice.url], ['Comité', '#/travail'])
+    assert.match(notice.body, /^Rendez-vous (aujourd’hui|demain) à \d\d:\d\d, Salle 2$/)
+    await db.pool.query(`delete from work_items where title = 'Comité'`)
+
     // Ajout depuis Claude : la personne connectée est prévenue, elle seule ; rien si l'ajout est refusé.
     const alix = (await db.pool.query(`select id from auth.users where email = 'alix@example.com'`)).rows[0].id
     const dictate = async (items) => {
@@ -1186,7 +1338,7 @@ try {
     await phone.go('')
     await phone.page.getByText('Bonjour Alix').waitFor()
     await phone.page.screenshot({ path: `${shots}08-accueil.png` })
-    for (const path of ['', 'meteo', 'maison', 'agenda', 'repas', 'courses', 'taches', 'reglages']) {
+    for (const path of ['', 'meteo', 'maison', 'travail', 'agenda', 'repas', 'courses', 'taches', 'reglages']) {
       await phone.go(path)
       await phone.page.waitForTimeout(100)
       assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, path)

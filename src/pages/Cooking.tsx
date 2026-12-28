@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { fullDay, longDay, today } from '../lib/calendar'
+import { useAwake } from '../lib/device'
 import { cookedOn } from '../lib/meals'
 import { cookingSteps } from '../lib/recipes'
 import { useHome } from '../lib/store'
@@ -12,34 +13,6 @@ export function cookingOver(id: string, meals: Meal[]) {
   const now = today()
   const next = meals.filter((m) => m.recipe_id === id && m.day >= now).map((m) => m.day).sort()[0]
   return next === now ? 'Ce soir' : next ? longDay(next) : 'Recette'
-}
-
-/** Garde l'écran allumé tant que la page est ouverte. Le navigateur l'annule quand on change d'application. */
-function useAwake() {
-  const [awake, setAwake] = useState(false)
-  useEffect(() => {
-    let lock: WakeLockSentinel | undefined
-    let left = false
-    async function ask() {
-      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return
-      try {
-        const next = await navigator.wakeLock.request('screen')
-        if (left) return void next.release()
-        lock = next
-        setAwake(true)
-      } catch {
-        setAwake(false) // Refusé, par exemple batterie faible : l'écran suit son réglage habituel.
-      }
-    }
-    void ask()
-    document.addEventListener('visibilitychange', ask)
-    return () => {
-      left = true
-      document.removeEventListener('visibilitychange', ask)
-      void lock?.release()
-    }
-  }, [])
-  return awake
 }
 
 // Ce qui est coché reste si l'on passe par une autre page, jusqu'au lendemain.

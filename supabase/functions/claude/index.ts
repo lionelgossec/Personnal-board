@@ -44,12 +44,30 @@ const items = z.array(z.discriminatedUnion("kind", [
       .describe("Un ingrédient par élément : quantité en g, kg, cl ou l, ou un nombre, puis le nom. Par exemple « 400 g pâtes », « 4 œufs », « sel »"),
     instructions: z.string().trim().max(4000).optional().describe("Les étapes, courtes, une par ligne"),
   }),
+  z.object({
+    kind: z.literal("work").describe("Pour le travail de la personne, dans son espace privé. Seulement si elle parle de son travail."),
+    type: z.enum(["task", "reminder", "meeting", "focus", "document", "answer"]).describe(
+      "task : chose à faire. reminder : rappel à une heure précise. meeting : rendez-vous. focus : temps de concentration. " +
+        "document : document à rendre à une date. answer : réponse attendue ou à donner avant une date.",
+    ),
+    title,
+    date: day.optional().describe("AAAA-MM-JJ, ou date limite. À omettre seulement pour une tâche sans date."),
+    time: clock.optional().describe("HH:MM. Obligatoire pour reminder et focus : demande-la si elle manque."),
+    end_time: clock.optional().describe("Fin d'un rendez-vous"),
+    minutes: z.int().min(5).max(480).optional().describe("Durée d'un temps de concentration"),
+    place: z.string().trim().max(300).optional().describe("Lieu ou lien d'un rendez-vous"),
+    alert_days: z.array(z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)])).max(4).optional()
+      .describe("Pour document et answer : jours d'avance des alertes. Par défaut 3, 1 et 0."),
+    waiting: z.boolean().optional().describe("Pour answer : true si la personne attend la réponse, false si elle doit la donner"),
+  }).refine((w) => w.date || (w.type === "task" && !w.time), "date manquante")
+    .refine((w) => w.time || !(w.type === "reminder" || w.type === "focus"), "time manquant")
+    .refine((w) => w.time || !w.end_time, "end_time demande time"),
 ])).min(1).max(80);
 
 const answer = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
 
 type Item = z.infer<typeof items>[number];
-const pages = { event: "#/agenda", task: "#/taches", shopping: "#/courses", recipe: "#/repas" };
+const pages = { event: "#/agenda", task: "#/taches", shopping: "#/courses", recipe: "#/repas", work: "#/travail" };
 
 function when(item: Item) {
   if (!("date" in item) || !item.date) return "";
@@ -92,7 +110,7 @@ const handler = (user: string) =>
     server.registerTool("ajouter", {
       title: "Ajouter à Mon Assistant",
       description:
-        "Ajoute des rendez-vous, des tâches, des articles de courses ou des recettes au tableau de bord familial « Mon Assistant ». " +
+        "Ajoute des rendez-vous, des tâches, des articles de courses ou des recettes au tableau de bord familial « Mon Assistant », ou des éléments à l'espace de travail privé de la personne. " +
         "À utiliser quand la personne demande d'y ajouter ou d'y noter quelque chose. " +
         "Avec une recette, n'envoie pas ses ingrédients en articles de courses : la personne choisit ensuite dans " +
         "l'application ceux qui lui manquent. Un soir qui a déjà une recette garde la sienne. " +

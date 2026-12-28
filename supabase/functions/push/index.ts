@@ -9,17 +9,42 @@ type DueEvent = Device & {
   start_time: string | null;
   is_today: boolean;
 };
-type Reminder = Device & { kind: "task" | "event"; item_id: string; title: string; body: string };
+type DueWork = Device & {
+  item_id: string;
+  title: string;
+  kind: "task" | "reminder" | "meeting" | "focus" | "document" | "answer";
+  start_time: string | null;
+  minutes: number;
+  place: string;
+  waiting: boolean;
+  days_left: number;
+};
+type Reminder = Device & { kind: "task" | "event" | "work"; item_id: string; title: string; body: string };
 
 function eventBody({ start_time, is_today }: DueEvent) {
   const day = is_today ? "Aujourd’hui" : "Demain";
   return start_time ? `${day} à ${start_time.slice(0, 5)}` : `${day}, toute la journée`;
 }
 
+function workBody({ kind, start_time, minutes, place, waiting, days_left }: DueWork) {
+  const day = days_left <= 0 ? "aujourd’hui" : days_left === 1 ? "demain" : `dans ${days_left} jours`;
+  const time = start_time ? ` à ${start_time.slice(0, 5)}` : "";
+  if (kind === "meeting") return `Rendez-vous ${day}${time}${place && `, ${place}`}`;
+  if (kind === "document") return `À rendre ${day}${time}`;
+  if (kind === "answer") return `${waiting ? "Réponse attendue" : "Réponse à donner"} ${day}`;
+  if (kind === "focus") {
+    const hours = Math.floor(minutes / 60), rest = minutes % 60;
+    return `C’est le moment de te concentrer, ${hours ? `${hours} h${rest ? ` ${rest}` : ""}` : `${rest} min`}`;
+  }
+  return kind === "task" ? "Travail, à faire aujourd’hui" : "Rappel de travail";
+}
+
 async function remind() {
   const tasks: DueTask[] = await must(admin.rpc("claim_due_reminders"));
   const events: DueEvent[] = await must(admin.rpc("claim_event_reminders"));
+  const work: DueWork[] = await must(admin.rpc("claim_work_reminders"));
   const rows: Reminder[] = [
+    ...work.map((w) => ({ ...w, kind: "work" as const, body: workBody(w) })),
     ...events.map((e) => ({ ...e, kind: "event" as const, item_id: e.event_id, body: eventBody(e) })),
     ...tasks.map((t) => ({ ...t, kind: "task" as const, item_id: t.task_id, body: "À faire maintenant" })),
   ];
@@ -34,11 +59,11 @@ async function remind() {
   const results = await Promise.all(
     [...devices].map(async ([id, due]) => {
       const kinds = new Set(due.map((r) => r.kind));
-      const url = kinds.size > 1 ? "#/" : kinds.has("event") ? "#/agenda" : "#/taches";
+      const url = kinds.size > 1 ? "#/" : { event: "#/agenda", task: "#/taches", work: "#/travail" }[due[0].kind];
       const message = due.length === 1
         ? { title: due[0].title, body: due[0].body, url }
         : {
-          title: kinds.has("event") ? `${due.length} rappels` : `${due.length} tâches à faire`,
+          title: kinds.has("event") || kinds.has("work") ? `${due.length} rappels` : `${due.length} tâches à faire`,
           body: due.map((r) => r.title).join(", "),
           url,
         };
@@ -55,14 +80,15 @@ async function remind() {
   const retry = (kind: Reminder["kind"]) => [
     ...new Set(failed.filter((d) => d.kind === kind).map((d) => d.item_id)),
   ];
-  const lateTasks = retry("task"), lateEvents = retry("event");
+  const lateTasks = retry("task"), lateEvents = retry("event"), lateWork = retry("work");
   if (lateTasks.length) await must(admin.rpc("release_reminders", { task_ids: lateTasks }));
   if (lateEvents.length) {
     await must(admin.rpc("release_event_reminders", { event_ids: lateEvents }));
   }
+  if (lateWork.length) await must(admin.rpc("release_work_reminders", { item_ids: lateWork }));
   return json({
     sent: results.filter((r) => r.outcome === "sent").length,
-    retry: lateTasks.length + lateEvents.length,
+    retry: lateTasks.length + lateEvents.length + lateWork.length,
   });
 }
 

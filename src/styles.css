@@ -331,6 +331,20 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .tile .plain { font-weight: 400; }
 .house .who { max-width: none; }
 
+/* Travail */
+a.row { color: inherit; font-weight: 400; text-decoration: none; }
+.who.task { background: var(--line); }
+.who.reminder { background: var(--butter); }
+.who.focus { background: var(--sky); }
+.who:is(.document, .answer) { background: var(--peach); }
+.suggestion { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 14px 16px 8px; border-radius: 22px; background: var(--sky); }
+.suggestion .choice { grid-column: 1 / -1; align-items: center; }
+.suggestion .primary { min-height: 44px; }
+.suggestion .icon { margin-left: auto; margin-right: -8px; }
+.timer { display: grid; justify-items: center; gap: 6px; padding: 8px 0; text-align: center; }
+.timer strong { font: 700 1.375rem/1.75rem var(--title); overflow-wrap: anywhere; }
+.timer .left { font: 700 4rem/5.25rem var(--title); font-variant-numeric: tabular-nums; }
+
 /* Météo et maison */
 .current { display: flex; align-items: center; gap: 16px; padding: 18px; border-radius: 22px; background: var(--sky); }
 .current svg { flex-shrink: 0; }

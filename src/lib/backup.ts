@@ -11,6 +11,8 @@ export type Backup = {
   recipes?: { deleted_at: string | null }[]
   /** Absent des sauvegardes d'avant le lot 3. */
   home_items?: { deleted_at: string | null }[]
+  /** Absent des sauvegardes d'avant l'espace de travail. */
+  work_items?: { deleted_at: string | null }[]
 }
 
 export async function createBackupKey() {

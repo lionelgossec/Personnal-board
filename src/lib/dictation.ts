@@ -1,5 +1,5 @@
 import { callFunction } from './api'
-import { toProposals, type Heard, type Proposal } from './assistant'
+import { toProposals, toWork, type Heard, type HeardWork, type Proposal } from './assistant'
 import type { Member } from './types'
 
 export type Answer = { full: true } | { full?: false; said: string; proposals: Proposal[] }
@@ -14,9 +14,10 @@ async function base64(blob: Blob) {
   return url.slice(url.indexOf(',') + 1)
 }
 
-export async function understand(sound: Blob, me: Member, members: Member[]): Promise<Answer> {
-  const answer = await callFunction<{ full?: boolean; said: string; items: Heard[] }>(
-    'assistant', { audio: await base64(sound), type: sound.type }, 60_000,
+export async function understand(sound: Blob, me: Member, members: Member[], work: boolean): Promise<Answer> {
+  const answer = await callFunction<{ full?: boolean; said: string; items: Heard[] | HeardWork[] }>(
+    'assistant', { audio: await base64(sound), type: sound.type, work }, 60_000,
   )
-  return answer.full ? { full: true } : { said: answer.said, proposals: toProposals(answer.items, me, members) }
+  if (answer.full) return { full: true }
+  return { said: answer.said, proposals: work ? toWork(answer.items as HeardWork[]) : toProposals(answer.items as Heard[], me, members) }
 }

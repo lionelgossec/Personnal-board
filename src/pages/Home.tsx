@@ -6,11 +6,13 @@ import { mealName } from '../lib/meals'
 import { toBuy } from '../lib/shopping'
 import { useHome } from '../lib/store'
 import { isOverdue, openTasks } from '../lib/tasks'
-import type { HomeItem, Task } from '../lib/types'
+import type { Event, HomeItem, Task } from '../lib/types'
+import { nextToday } from '../lib/work'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { ReminderCard } from '../ui/Reminders'
 import { ShoppingList } from '../ui/Shopping'
 import { HouseTaskRow } from '../ui/House'
+import { WorkHomeRow } from '../ui/Work'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 import { VoiceButton } from '../ui/Voice'
 import { HouseTile } from './House'
@@ -19,11 +21,15 @@ import { TaskLists } from './Tasks'
 import { WeatherTile } from './Weather'
 
 function TodayCard() {
-  const { events, holidays, loaded, online } = useHome()
+  const { events, holidays, workItems, loaded, online } = useHome()
   const [editing, setEditing] = useState<EventDraft | null>(null)
   const day = today()
   const now = new Date().toTimeString().slice(0, 5)
   const list = eventsOn(events, day, holidays)
+  const work = nextToday(workItems, now, day)
+  // La ligne du travail se range à son heure.
+  const before = work.length ? list.filter((e) => (e.start_time ?? '') <= work[0].start_time!) : []
+  const row = (e: Event) => <EventRow key={e.id} event={e} past={(e.end_time ?? e.start_time ?? '24') < now} onEdit={(event) => setEditing({ ...event, day })} />
   const reserved = useReserved('agenda', loaded, 110)
   return (
     <section className="card today" {...reserved}>
@@ -33,8 +39,8 @@ function TodayCard() {
       </header>
       {!loaded
         ? <p className="empty">{online ? 'Chargement…' : 'L’agenda reviendra avec le réseau.'}</p>
-        : list.length
-          ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} past={(e.end_time ?? e.start_time ?? '24') < now} onEdit={(event) => setEditing({ ...event, day })} />)}</ul>
+        : list.length || work.length
+          ? <ul className="rows">{before.map(row)}<WorkHomeRow items={work} />{list.slice(before.length).map(row)}</ul>
           : <p className="empty">Rien de prévu.</p>}
       {editing && <EventSheet event={editing} onClose={() => setEditing(null)} />}
     </section>

@@ -206,6 +206,7 @@ const trashed = [
   { table: 'events', kind: 'Rendez-vous', column: 'title' },
   { table: 'recipes', kind: 'Recette', column: 'name' },
   { table: 'home_items', kind: 'Maison', column: 'title' },
+  { table: 'work_items', kind: 'Travail', column: 'title' },
 ]
 
 function Trash() {
@@ -299,8 +300,8 @@ function Restore({ onClose }: { onClose: () => void }) {
   if (backup) {
     return (
       <div className="notice">
-        <p><b>Sauvegarde du {longDate(backup.exported_at)}</b> : {kept(backup.shopping_items)} courses, {kept(backup.tasks)} tâches{backup.events && `, ${kept(backup.events)} rendez-vous et ${kept(backup.recipes)} recettes`}{backup.home_items && `, ${kept(backup.home_items)} fiches de la maison`}.</p>
-        <p>Tout reviendra à cet état. Ce qui a été ajouté depuis ira dans la corbeille{backup.home_items ? '' : backup.events ? ' ; la maison, absente de cette sauvegarde, ne changera pas' : ' ; l’agenda, les repas et la maison, absents de cette sauvegarde, ne changeront pas'}.</p>
+        <p><b>Sauvegarde du {longDate(backup.exported_at)}</b> : {kept(backup.shopping_items)} courses, {kept(backup.tasks)} tâches{backup.events && `, ${kept(backup.events)} rendez-vous et ${kept(backup.recipes)} recettes`}{backup.home_items && `, ${kept(backup.home_items)} fiches de la maison`}{backup.work_items && `, ${kept(backup.work_items)} éléments de travail`}.</p>
+        <p>Tout reviendra à cet état. Ce qui a été ajouté depuis ira dans la corbeille{backup.work_items ? '' : backup.home_items ? ' ; le travail, absent de cette sauvegarde, ne changera pas' : backup.events ? ' ; la maison et le travail, absents de cette sauvegarde, ne changeront pas' : ' ; l’agenda, les repas, la maison et le travail, absents de cette sauvegarde, ne changeront pas'}.</p>
         <button className="danger" onClick={() => attempt(() => run(supabase.rpc('restore_backup', { backup }))).then((ok) => {
           if (!ok) return
           say('Sauvegarde restaurée')

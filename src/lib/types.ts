@@ -95,4 +95,30 @@ export type HomeItem = {
 /** Une ligne par « C'est fait ». */
 export type HomeLog = { id: string; item_id: string; done_on: string; note: string; created_at: string }
 
+export type WorkKind = 'task' | 'reminder' | 'meeting' | 'focus' | 'document' | 'answer'
+
+/** Espace de travail : visible par le seul responsable du foyer. */
+export type WorkItem = {
+  id: string
+  kind: WorkKind
+  title: string
+  /** null = une tâche sans date */
+  due_on: string | null
+  start_time: string | null
+  /** Rendez-vous seulement, comme le lieu et l'alerte. */
+  end_time: string | null
+  place: string
+  alert: 'none' | 'quarter' | 'hour' | 'eve'
+  /** Concentration seulement : durée, et document préparé. */
+  minutes: number
+  target_id: string | null
+  /** Document et réponse : alertes à 8 h, tant de jours avant. */
+  alert_days: number[]
+  /** Réponse : attendue, ou à donner. */
+  waiting: boolean
+  done_at: string | null
+  created_at: string
+  deleted_at: string | null
+}
+
 export type Place = { id: string; name: string; latitude: number; longitude: number; pinned_at: string | null; created_at: string }

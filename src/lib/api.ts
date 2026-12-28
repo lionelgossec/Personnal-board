@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js'
-import type { Event, Holiday, HomeItem, HomeLog, Household, Meal, Member, Place, Recipe, ShoppingItem, Task } from './types'
+import type { Event, Holiday, HomeItem, HomeLog, Household, Meal, Member, Place, Recipe, ShoppingItem, Task, WorkItem } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string
 const key = import.meta.env.VITE_SUPABASE_KEY as string
@@ -66,13 +66,15 @@ export type Snapshot = {
   homeItems: HomeItem[]
   homeLogs: HomeLog[]
   places: Place[]
+  /** Vide pour tout autre que le responsable du foyer : la base ne montre rien. */
+  workItems: WorkItem[]
 }
 
 /** Tout ce que l'accueil affiche. `null` : ce compte n'appartient plus à un foyer. */
 export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
   const recent = new Date(Date.now() - 14 * 86_400_000).toISOString()
   const lastYear = new Date(Date.now() - 366 * 86_400_000).toISOString().slice(0, 10)
-  const [households, members, items, tasks, events, recipes, meals, holidays, homeItems, homeLogs, places] = await Promise.all([
+  const [households, members, items, tasks, events, recipes, meals, holidays, homeItems, homeLogs, places, workItems] = await Promise.all([
     run(supabase.from('households').select('id, name, backup_public_key, last_backup_at')),
     run(supabase.from('members').select('id, user_id, display_name, role').order('created_at')),
     run(supabase.from('shopping_items').select('*').is('deleted_at', null)),
@@ -89,6 +91,7 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
     run(supabase.from('home_items').select('*').is('deleted_at', null)),
     run(supabase.from('home_logs').select('id, item_id, done_on, note, created_at').order('created_at', { ascending: false }).limit(1000)),
     run(supabase.from('weather_places').select('id, name, latitude, longitude, pinned_at, created_at')),
+    run(supabase.from('work_items').select('*').is('deleted_at', null).or(`done_at.is.null,done_at.gt.${recent}`)),
   ])
   const me = (members as Member[]).find((m) => m.user_id === userId)
   if (!me || !households?.[0]) return null
@@ -105,12 +108,13 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
     homeItems: homeItems as HomeItem[],
     homeLogs: homeLogs as HomeLog[],
     places: places as Place[],
+    workItems: workItems as WorkItem[],
   }
 }
 
 export function onRemoteChange(callback: () => void, onStatus: (live: boolean) => void): RealtimeChannel {
   const channel = supabase.channel('foyer')
-  for (const table of ['shopping_items', 'tasks', 'members', 'events', 'recipes', 'meals', 'home_items', 'home_logs', 'weather_places']) {
+  for (const table of ['shopping_items', 'tasks', 'members', 'events', 'recipes', 'meals', 'home_items', 'home_logs', 'weather_places', 'work_items']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, callback)
   }
   return channel.subscribe((status) => onStatus(status === 'SUBSCRIBED'))

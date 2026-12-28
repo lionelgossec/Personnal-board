@@ -5,14 +5,15 @@ import { forgetDevice } from './device'
 import { asTask } from './house'
 import type { Draft } from './recipes'
 import { dayLabel } from './tasks'
-import type { Event, HomeItem, Meal, Place, Recipe, ShoppingItem, Task } from './types'
+import type { Event, HomeItem, Meal, Place, Recipe, ShoppingItem, Task, WorkItem } from './types'
 import type { City } from './weather'
+import type { WorkFields } from './work'
 
 const CACHE_KEY = 'mon-assistant-courses'
 type Cache = { snapshot: Snapshot; at: number }
 
 // Seules les courses (et la dernière météo) sont lisibles sans réseau : le reste ne reste pas sur l'appareil.
-const notCached = { tasks: [], events: [], recipes: [], meals: [], holidays: [], homeItems: [], homeLogs: [] }
+const notCached = { tasks: [], events: [], recipes: [], meals: [], holidays: [], homeItems: [], homeLogs: [], workItems: [] }
 
 function readCache(): Cache | null {
   try {
@@ -43,6 +44,7 @@ export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'starts_o
 export type NewEvent = EventPatch & Pick<Event, 'title' | 'starts_on'>
 export type RecipePatch = Partial<Pick<Recipe, 'name' | 'ingredients' | 'instructions' | 'deleted_at'>>
 export type HouseFields = Pick<HomeItem, 'category' | 'title' | 'notes' | 'assignee_id' | 'due_on' | 'every_months' | 'progress' | 'warranty_until'>
+export type WorkPatch = Partial<WorkFields & Pick<WorkItem, 'done_at' | 'deleted_at'>>
 export type NewItem = Pick<ShoppingItem, 'label' | 'quantity'>
 
 type Store = {
@@ -76,6 +78,9 @@ type Store = {
   /** Range une tâche dans la maison, ou l'inverse. */
   taskToHouse: (task: Task, fields: HouseFields) => Promise<void>
   houseToTask: (item: HomeItem) => Promise<void>
+  addWork: (fields: WorkFields) => Promise<boolean>
+  patchWork: (id: string, patch: WorkPatch) => Promise<boolean>
+  toggleWork: (item: WorkItem) => Promise<void>
   addPlace: (city: City) => Promise<string | null>
   pinPlace: (id: string) => Promise<boolean>
   dropPlace: (id: string) => Promise<boolean>
@@ -262,6 +267,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         () => run(supabase.from('tasks').update(patch).eq('id', id)),
       )
 
+    const patchWork = (id: string, patch: WorkPatch) =>
+      optimistic(
+        (s) => ({
+          ...s,
+          workItems: s.workItems.map((i) => (i.id === id ? { ...i, ...patch } : i)).filter((i) => !i.deleted_at),
+        }),
+        () => run(supabase.from('work_items').update(patch).eq('id', id)),
+      )
+
     /** Change de liste : la copie d'abord, puis l'original à la corbeille. Rien ne se perd si le réseau coupe entre les deux. */
     async function move(from: { table: string; id: string }, to: { table: string; fields: object }, text: string) {
       const id = crypto.randomUUID()
@@ -289,6 +303,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       patchItems,
       patchTask,
+      patchWork,
+
+      addWork(fields: WorkFields) {
+        const id = crypto.randomUUID()
+        return optimistic(
+          (s) => ({ ...s, workItems: [...s.workItems, { ...fields, id, done_at: null, created_at: new Date().toISOString(), deleted_at: null }] }),
+          () => run(supabase.from('work_items').insert({ id, ...fields })),
+        )
+      },
+
+      async toggleWork(item: WorkItem) {
+        const done_at = item.done_at ? null : new Date().toISOString()
+        if (await patchWork(item.id, { done_at })) {
+          say({ text: done_at ? 'Fait' : 'Remis à faire', action: { label: 'Annuler', run: () => void patchWork(item.id, { done_at: item.done_at }) } })
+        }
+      },
 
       addItems(added: NewItem[]) {
         const rows = added.map((item) => ({ id: crypto.randomUUID(), ...item }))
