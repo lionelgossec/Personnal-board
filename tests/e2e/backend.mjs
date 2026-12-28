@@ -91,6 +91,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     const values = []
     const where = []
     let order = ''
+    let limit = ''
     const table = `public.${quote(path)}`
     // « name:title » : PostgREST renomme la colonne.
     const columns = url.searchParams.get('select')?.replace(/(\w+):(\w+)/g, '$2 as $1')
@@ -103,6 +104,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
       : ` on conflict (${conflict}) do update set ${names.map((k) => `${quote(k)} = excluded.${quote(k)}`)}`
     for (const [key, value] of url.searchParams) {
       if (['select', 'columns', 'on_conflict'].includes(key)) continue
+      if (key === 'limit') { limit = ` limit ${Number(value)}`; continue }
       if (key === 'order') {
         order = ` order by ${value.split(',').map((o) => o.split('.').slice(0, 2).join(' ')).join(',')}`
       } else if (key === 'or') {
@@ -113,7 +115,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     const filter = where.length ? ` where ${where.join(' and ')}` : ''
     const returning = columns ? ` returning ${columns}` : ''
     const sql = {
-      GET: `select ${columns ?? '*'} from ${table}${filter}${order}`,
+      GET: `select ${columns ?? '*'} from ${table}${filter}${order}${limit}`,
       POST: `insert into ${table} (${set.map((p) => p[0])}) values ${cells.map((c) => `(${c})`)}${merge}${returning}`,
       PATCH: `update ${table} set ${set.map((p) => p.join(' = '))}${filter}${returning}`,
       DELETE: `delete from ${table}${filter}`,

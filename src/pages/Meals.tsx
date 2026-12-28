@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { addDays, dayMonth, longDay, today, weekday, weekOf } from '../lib/calendar'
-import { mealName } from '../lib/meals'
+import { addDays, dayMonth, fullDay, longDay, today, weekday, weekOf } from '../lib/calendar'
+import { cookedOn, mealName } from '../lib/meals'
 import { needsNothing, type Draft } from '../lib/recipes'
 import { useHome } from '../lib/store'
-import type { Recipe } from '../lib/types'
 import { Icon } from '../ui/Icon'
 import { byName, MealSheet, NeedsSheet, RecipeSheet } from '../ui/Meals'
 import { AskSheet, DraftsSheet, InnerSheet } from '../ui/Recipes'
@@ -11,20 +10,20 @@ import { AskSheet, DraftsSheet, InnerSheet } from '../ui/Recipes'
 /** Le panneau ouvert, et les soirs dont il parle. */
 type Step =
   | { name: 'meal'; day: string }
-  | { name: 'recipe'; recipe: Recipe }
   | { name: 'ask' | 'inner' | 'shop'; days: string[] }
   | { name: 'drafts'; days: string[]; drafts: Draft[] }
 
-export function Meals() {
+const tabs = { Semaine: '#/repas', Recettes: '#/recettes', Historique: '#/historique' }
+
+export function Meals({ tab }: { tab: keyof typeof tabs }) {
   const { loaded, online } = useHome()
-  const [tab, setTab] = useState<'Semaine' | 'Recettes'>('Semaine')
   if (!loaded) return <p className="empty">{online ? 'Chargement…' : 'Les repas reviendront avec le réseau.'}</p>
   return (
     <>
       <div className="chips" role="group" aria-label="Affichage">
-        {(['Semaine', 'Recettes'] as const).map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+        {(Object.keys(tabs) as (keyof typeof tabs)[]).map((t) => <button key={t} aria-pressed={tab === t} onClick={() => location.replace(tabs[t])}>{t}</button>)}
       </div>
-      {tab === 'Semaine' ? <MealWeek /> : <RecipeBook />}
+      {tab === 'Semaine' ? <MealWeek /> : tab === 'Recettes' ? <RecipeBook /> : <History />}
     </>
   )
 }
@@ -71,10 +70,14 @@ export function MealWeek({ compact }: { compact?: boolean }) {
       )}
       <ul className="card rows meals">
         {week.map((d) => {
-          const dish = mealName(meals.find((m) => m.day === d), recipes)
+          const meal = meals.find((m) => m.day === d)
+          const dish = mealName(meal, recipes)
+          // L'accueil et l'iPad partagé ouvrent la recette pour cuisiner ; l'onglet Repas change le menu.
+          const recipe = compact || !canEdit ? recipes.find((r) => r.id === meal?.recipe_id) : undefined
           return (
             <li key={d}>
-              <button className="row" disabled={!canEdit} aria-label={`${longDay(d)} : ${dish || 'à choisir'}`} onClick={() => setStep({ name: 'meal', day: d })}>
+              <button className="row" disabled={!canEdit && !recipe} aria-label={`${longDay(d)} : ${dish || 'à choisir'}`}
+                onClick={() => { if (recipe) location.hash = `#/recette/${recipe.id}`; else setStep({ name: 'meal', day: d }) }}>
                 <span className={d === now ? 'weekday now' : 'weekday'}>{weekday(d)}</span>
                 <span className={dish ? 'label' : 'label none'}>{dish || (canEdit ? 'À choisir' : '')}
                   {!compact && dish && <span className="due">{stateOf(d)}</span>}
@@ -88,10 +91,8 @@ export function MealWeek({ compact }: { compact?: boolean }) {
         <button className="primary big" disabled={!online} onClick={prepare}>Préparer les courses</button>
       )}
       {step?.name === 'meal' && (
-        <MealSheet day={step.day} onClose={close}
-          onRecipe={(recipe) => setStep({ name: 'recipe', recipe })} onAsk={() => setStep({ name: 'ask', days: [step.day] })} />
+        <MealSheet day={step.day} onClose={close} onAsk={() => setStep({ name: 'ask', days: [step.day] })} />
       )}
-      {step?.name === 'recipe' && <RecipeSheet recipe={step.recipe} onClose={close} />}
       {step?.name === 'ask' && (
         <AskSheet evenings={eveningsOn(step.days)} onClose={close}
           onInner={() => setStep({ name: 'inner', days: step.days })}
@@ -113,28 +114,55 @@ export function MealWeek({ compact }: { compact?: boolean }) {
   )
 }
 
+/** Les repas des soirs passés. Un repas noté compte comme fait dès le lendemain. */
+function History() {
+  const { meals, recipes } = useHome()
+  const now = today()
+  const past = meals.filter((m) => m.day < now && m.label && !needsNothing(m.label)).sort((a, b) => b.day.localeCompare(a.day))
+  return (
+    <>
+      <p className="hint">Un repas noté compte comme fait dès le lendemain. S’il n’a pas été fait, change-le dans Semaine.</p>
+      {past.length ? (
+        <ul className="card rows">
+          {past.map((m) => {
+            const recipe = recipes.find((r) => r.id === m.recipe_id)
+            return (
+              <li key={m.day}>
+                <button className="row" disabled={!recipe} onClick={() => { location.hash = `#/recette/${m.recipe_id}` }}>
+                  <span className="label">{mealName(m, recipes)}<span className="due">{fullDay(m.day)}</span></span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : <p className="empty">Rien pour l’instant : les repas arrivent ici le lendemain.</p>}
+    </>
+  )
+}
+
 function RecipeBook() {
-  const { recipes, me, online } = useHome()
-  const [editing, setEditing] = useState<Recipe | 'new' | null>(null)
+  const { recipes, meals, me, online } = useHome()
+  const [adding, setAdding] = useState(false)
   const canEdit = online && me.role !== 'kiosk'
   return (
     <>
       {recipes.length ? (
         <ul className="card rows">
           {[...recipes].sort(byName).map((r) => {
+            const [last] = cookedOn(r.id, meals, today())
             const count = r.ingredients.split('\n').filter((l) => l.trim()).length
             return (
               <li key={r.id}>
-                <button className="row" disabled={!canEdit} onClick={() => setEditing(r)}>
-                  <span className="label">{r.name}<span className="due">{count ? `${count} ${count > 1 ? 'ingrédients' : 'ingrédient'}` : 'Sans ingrédient'}</span></span>
+                <button className="row" onClick={() => { location.hash = `#/recette/${r.id}` }}>
+                  <span className="label">{r.name}<span className="due">{count ? `${count} ${count > 1 ? 'ingrédients' : 'ingrédient'}` : 'Sans ingrédient'}{last && ` · faite le ${fullDay(last).toLowerCase()}`}</span></span>
                 </button>
               </li>
             )
           })}
         </ul>
       ) : <p className="empty">Aucune recette pour l’instant.</p>}
-      {canEdit && <button className="primary big" onClick={() => setEditing('new')}>Ajouter une recette</button>}
-      {editing && <RecipeSheet recipe={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {canEdit && <button className="primary big" onClick={() => setAdding(true)}>Ajouter une recette</button>}
+      {adding && <RecipeSheet recipe={null} onClose={() => setAdding(false)} />}
     </>
   )
 }

@@ -316,6 +316,10 @@ try {
     await phone.shot('16-repas')
     await phone.button('Préparer les courses').click()
     const needs = phone.page.getByRole('dialog')
+    // Rien ne part dans les courses sans avoir été coché.
+    assert.equal(await needs.locator('.row[aria-pressed=true]').count(), 0)
+    await phone.shot('17-ce-qui-manque')
+    await phone.button('Tout cocher').click()
     assert.match(await needs.locator('.row', { hasText: 'Œufs' }).innerText(), /9$/)
     assert.equal(await needs.locator('.row', { hasText: 'Beurre' }).getAttribute('aria-pressed'), 'false')
     await needs.locator('.row', { hasText: 'Sel' }).click()
@@ -329,6 +333,61 @@ try {
     await phone.go('')
     await phone.wake()
     await phone.page.locator('.tile', { hasText: 'Quiche' }).waitFor()
+  })
+
+  await step('cuisiner : la recette du jour se lit, se coche, et se modifie à part', async () => {
+    const { page } = phone
+    await db.pool.query(`update recipes set instructions = $1 where name = 'Quiche'`, ['1. Préchauffer le four à 180 °C.\n2. Étaler la pâte dans un moule, puis la piquer.\nBattre les œufs et la crème, verser sur la pâte.\nEnfourner 35 min.'])
+    await phone.wake()
+    await page.locator('.tile', { hasText: 'Quiche' }).click()
+    await page.getByRole('heading', { name: 'Quiche' }).waitFor()
+    await page.getByText('Ce soir').waitFor()
+    assert.equal(await page.getByRole('textbox').count(), 0)
+    const first = page.locator('ol .row').first()
+    assert.match(await first.innerText(), /^1\s+Préchauffer le four/)
+    await first.click()
+    await page.locator('.row', { hasText: '3 œufs' }).click()
+    await phone.shot('18-cuisiner')
+    // Ce qui est coché reste après un passage par une autre page.
+    await phone.button('Retour').click()
+    await page.locator('.tile', { hasText: 'Quiche' }).click()
+    assert.equal(await first.getAttribute('aria-pressed'), 'true')
+    await phone.button('Modifier la recette').click()
+    await page.getByLabel('Nom').fill('Quiche maison')
+    await phone.button('Enregistrer').click()
+    await page.getByRole('heading', { name: 'Quiche maison' }).waitFor()
+    // Depuis les recettes, le retour ramène aux recettes.
+    await phone.go('repas')
+    await phone.button('Recettes').click()
+    await page.locator('.row', { hasText: 'Omelette' }).click()
+    await page.getByRole('heading', { name: 'Omelette' }).waitFor()
+    await page.getByText('Aucune étape écrite').waitFor()
+    await phone.button('Retour').click()
+    await phone.button('Ajouter une recette').waitFor()
+
+    // L'historique : un soir passé compte, ce soir pas encore.
+    await phone.button('Historique').click()
+    await page.getByText('Rien pour l’instant').waitFor()
+    await db.pool.query(`insert into meals (household_id, day, recipe_id, label) select household_id, $1::date, id, name from recipes where name = 'Omelette'
+      union all select household_id, $2::date, null, 'Restaurant' from recipes where name = 'Omelette'`, [day(-400), day(-3)])
+    await phone.wake()
+    await page.locator('.row', { hasText: 'Omelette' }).waitFor()
+    assert.equal(await page.locator('.rows .row').count(), 1)
+    await phone.shot('18-historique')
+    await page.locator('.row', { hasText: 'Omelette' }).click()
+    await page.locator('.plain li').waitFor()
+    const planned = async () => (await db.pool.query('select label from meals where day = $1', [day(0)])).rows[0].label
+    await phone.button('Je la fais ce soir').click()
+    await page.getByText('Notée pour ce soir').waitFor()
+    assert.equal(await planned(), 'Omelette')
+    await phone.button('Annuler').click()
+    await phone.button('Je la fais ce soir').waitFor()
+    await page.waitForTimeout(300)
+    assert.match(await planned(), /Quiche/)
+    await phone.go('recettes')
+    await page.locator('.row', { hasText: /Omelette.*faite le/ }).waitFor()
+    await phone.shot('14-recettes')
+    await phone.go('')
   })
 
   const dictate = async (device, said, items) => {
@@ -448,7 +507,7 @@ try {
     await phone.button('Enregistrer').click()
     await phone.button('Voir').click()
     await phone.shot('33-relire')
-    await phone.button('Garder et voir les courses').click()
+    await phone.button('Garder et choisir les courses').click()
     await page.getByRole('dialog').locator('.row', { hasText: 'Pâtes' }).waitFor()
     await phone.shot('34-courses')
     await phone.button('Annuler').click()
@@ -462,7 +521,7 @@ try {
     await phone.button('Utiliser l’IA intégrée').click()
     await phone.shot('35-ia-integree')
     await phone.button('Écrire 1 recette').click()
-    await phone.button('Garder et voir les courses').click()
+    await phone.button('Garder et choisir les courses').click()
     await page.getByRole('dialog').locator('.row', { hasText: 'Poulet' }).waitFor()
     await phone.button('Annuler').click()
     const sent = JSON.parse(openai.calls[0].body)
@@ -488,19 +547,23 @@ try {
       headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', Authorization: `Bearer ${token(alix, { client_id: 'client-claude' })}` },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ajouter', arguments: { items: [
         { kind: 'recipe', title: 'Chili doux', date: thursday.day, ingredients: ['500 g haricots rouges'] },
-        { kind: 'shopping', title: 'Haricots rouges', quantity: '500 g' },
       ] } } }),
     })
     await phone.wake()
     await page.getByText('C’est arrivé').waitFor()
-    await phone.button('Voir les courses').click()
+    await phone.button('Choisir les courses').click()
+    await page.getByRole('dialog').locator('.row', { hasText: 'Haricots rouges' }).click()
+    await phone.button('Ajouter 1 article aux courses').click()
+    await phone.go('courses')
     await page.locator('.row', { hasText: 'Haricots rouges' }).waitFor()
     await phone.go('repas')
     for (let i = 0; i < 2; i++) await phone.button('Semaine suivante').click()
     await evening('Jeudi').click()
     await phone.button('Voir la recette').click()
-    assert.equal(await page.getByLabel('Ingrédients').inputValue(), '500 g haricots rouges')
-    await phone.button('Annuler').click()
+    await page.getByRole('heading', { name: 'Chili doux' }).waitFor()
+    await page.locator('.row', { hasText: '500 g haricots rouges' }).waitFor()
+    await phone.button('Retour').click()
+    await phone.button('Préparer les courses').waitFor()
   })
 
   await step('Claude : accord donné dans l’application, puis ajout sans rien lire', async () => {
@@ -574,8 +637,12 @@ try {
   await step('l’iPad montre tout, ajoute un rendez-vous, sans modifier', async () => {
     await tablet.wake()
     await tablet.page.locator('.meals .row', { hasText: 'Quiche' }).waitFor()
-    assert.equal(await tablet.page.locator('.meals .row').first().isDisabled(), true)
     await tablet.shot('20-ipad')
+    await tablet.page.locator('.meals .row', { hasText: 'Quiche' }).click()
+    await tablet.page.locator('ol .row', { hasText: 'Préchauffer' }).waitFor()
+    assert.equal(await tablet.button('Modifier la recette').count(), 0)
+    await tablet.shot('20-ipad-cuisiner')
+    await tablet.button('Retour').click()
     await tablet.page.getByRole('link', { name: 'Voir l’agenda' }).click()
     await tablet.button('Ajouter un rendez-vous').click()
     await tablet.page.getByRole('dialog').getByLabel('Rendez-vous', { exact: true }).fill('Dîner')

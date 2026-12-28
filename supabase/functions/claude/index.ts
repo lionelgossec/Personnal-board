@@ -55,8 +55,8 @@ const handler = (user: string) =>
       description:
         "Ajoute des rendez-vous, des tâches, des articles de courses ou des recettes au tableau de bord familial « Mon Assistant ». " +
         "À utiliser quand la personne demande d'y ajouter ou d'y noter quelque chose. " +
-        "Une recette n'ajoute pas ses ingrédients aux courses : envoie aussi les articles si la liste est demandée, " +
-        "en additionnant les quantités d'un même article. Un soir qui a déjà une recette garde la sienne. " +
+        "Avec une recette, n'envoie pas ses ingrédients en articles de courses : la personne choisit ensuite dans " +
+        "l'application ceux qui lui manquent. Un soir qui a déjà une recette garde la sienne. " +
         "Dates et heures sont celles de Paris. N'ajoute que ce qui a été demandé. " +
         "Cet outil ne permet ni de lire, ni de modifier, ni de supprimer ce qui s'y trouve.",
       inputSchema: z.object({ items }),

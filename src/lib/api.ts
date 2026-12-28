@@ -80,7 +80,8 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
     run(supabase.from('events').select('*').is('deleted_at', null)
       .or(`starts_on.gt.${lastYear},repeat.eq.weekly`)),
     run(supabase.from('recipes').select('*').is('deleted_at', null)),
-    run(supabase.from('meals').select('day, recipe_id, label').gt('day', lastYear)),
+    // Le serveur rend 1000 lignes au plus : les plus récentes, soit plus de deux ans d'historique.
+    run(supabase.from('meals').select('day, recipe_id, label').order('day', { ascending: false }).limit(1000)),
     run(supabase.from('school_holidays').select('starts_on, ends_on')),
   ])
   const me = (members as Member[]).find((m) => m.user_id === userId)

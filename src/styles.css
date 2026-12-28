@@ -22,8 +22,8 @@ body {
   color: var(--ink);
   font: 16px/1.35 'Nunito Sans', sans-serif;
 }
-h1, h2, p, ul, fieldset { margin: 0; padding: 0; }
-ul { list-style: none; }
+h1, h2, p, ul, ol, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
 fieldset { border: 0; min-width: 0; }
 h1, h2, .tile strong { font-family: var(--title); font-weight: 700; }
 h1 { font-size: 30px; line-height: 36px; overflow-wrap: anywhere; }
@@ -241,6 +241,24 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .tiles .tile { min-width: 0; align-content: start; min-height: 116px; }
 .tile strong { overflow-wrap: anywhere; }
 .tile.peach { background: var(--peach); }
+/* Cuisiner : lisible à un mètre, appuyable du bout du doigt. */
+.cooking { display: grid; gap: 12px; }
+.cooking .card { align-content: start; }
+.cooking .row { min-height: 56px; }
+.cooking .label { font-size: 18px; line-height: 25px; }
+.cooking ol .row { align-items: start; padding-block: 14px; }
+.cooking ol .label { font-size: 20px; line-height: 29px; font-weight: 400; }
+.number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--butter);
+  font: 700 17px/1 var(--title);
+}
+[aria-pressed='true'] > .number { background: var(--green); color: #fff; }
 a.link { min-height: 44px; display: flex; align-items: center; }
 
 /* Formulaires. 16 px au moins, sinon l'iPhone zoome. */
@@ -330,6 +348,7 @@ input.code { text-transform: uppercase; }
   .bare nav { display: none; }
   .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 24px; align-items: start; }
   .columns > section { display: grid; gap: 12px; }
+  .cooking { grid-template-columns: minmax(260px, 1fr) 2fr; gap: 24px; align-items: start; }
   .sheet { width: 480px; margin: auto; border-radius: 28px; }
   .toast-area { bottom: 32px; }
 }

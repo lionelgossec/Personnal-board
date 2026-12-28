@@ -9,9 +9,7 @@ import { Sheet } from './Sheet'
 
 export const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name, 'fr')
 
-export function MealSheet({ day, onRecipe, onAsk, onClose }: {
-  day: string; onRecipe: (recipe: Recipe) => void; onAsk: () => void; onClose: () => void
-}) {
+export function MealSheet({ day, onAsk, onClose }: { day: string; onAsk: () => void; onClose: () => void }) {
   const { meals, recipes, setMeal } = useHome()
   const meal = meals.find((m) => m.day === day)
   const recipe = recipes.find((r) => r.id === meal?.recipe_id)
@@ -22,6 +20,7 @@ export function MealSheet({ day, onRecipe, onAsk, onClose }: {
   }
   return (
     <Sheet title={`${longDay(day)}, le soir`} onClose={onClose}>
+      {recipe && <button className="primary big" onClick={() => { location.hash = `#/recette/${recipe.id}` }}>Voir la recette</button>}
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) choose(null, text.trim()) }}>
         <label>Écrire un repas
           <span className="add">
@@ -30,8 +29,7 @@ export function MealSheet({ day, onRecipe, onAsk, onClose }: {
           </span>
         </label>
       </form>
-      {recipe ? <button className="soft" onClick={() => onRecipe(recipe)}>Voir la recette</button>
-        : meal?.label && <button className="soft" onClick={onAsk}>Créer la recette de ce repas</button>}
+      {!recipe && meal?.label && <button className="soft" onClick={onAsk}>Créer la recette de ce repas</button>}
       {recipes.length > 0 ? (
         <>
           <p><b>Ou choisir une recette</b></p>
@@ -100,7 +98,9 @@ export function RecipeSheet({ recipe, draft, onDraft, onClose }: {
 export function NeedsSheet({ meals, period, onClose }: { meals: Meal[]; period: string; onClose: () => void }) {
   const { recipes, items, addItems, say } = useHome()
   const [needs] = useState(() => shoppingNeeds(meals, recipes, items))
-  const [kept, setKept] = useState(() => new Set(needs.filter((n) => !n.listed).map((n) => n.key)))
+  const [kept, setKept] = useState(() => new Set<string>())
+  // Rien n'est coché d'avance : une recette contient surtout des choses déjà au placard.
+  const missing = needs.filter((n) => !n.listed).map((n) => n.key)
   const count = `${kept.size} ${kept.size > 1 ? 'articles' : 'article'}`
 
   function toggle(key: string) {
@@ -110,8 +110,11 @@ export function NeedsSheet({ meals, period, onClose }: { meals: Meal[]; period: 
   }
 
   return (
-    <Sheet title="Courses de la semaine" onClose={onClose}>
-      <p className="hint">{period}. {needs.length ? 'Décoche ce que tu as déjà.' : 'Aucun ingrédient à acheter.'}</p>
+    <Sheet title="Qu’est-ce qu’il te manque ?" onClose={onClose}>
+      <p className="hint">{period}. {needs.length ? 'Coche ce que tu n’as pas : seul ce qui est coché ira dans les courses.' : 'Aucun ingrédient à acheter.'}</p>
+      {missing.length > 1 && (
+        <button className="quiet left" onClick={() => setKept(new Set(kept.size ? [] : missing))}>{kept.size ? 'Tout décocher' : 'Tout cocher'}</button>
+      )}
       <ul className="card rows">
         {needs.map((n) => (
           <li key={n.key}>
@@ -131,7 +134,7 @@ export function NeedsSheet({ meals, period, onClose }: { meals: Meal[]; period: 
         if (await addItems(added)) {
           say({ text: `${count} ${kept.size > 1 ? 'ajoutés' : 'ajouté'} aux courses`, action: { label: 'Voir', run: () => { location.hash = '#/courses' } } })
         }
-      }}>Ajouter {count} aux courses</button>
+      }}>{kept.size ? `Ajouter ${count} aux courses` : 'Rien de coché'}</button>
       <button className="quiet" onClick={onClose}>Annuler</button>
     </Sheet>
   )

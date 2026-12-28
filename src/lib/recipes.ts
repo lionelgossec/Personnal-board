@@ -45,7 +45,7 @@ ${lines.join('\n')}
 
 Propose une recette simple pour chaque repas qui n’en a pas. Un ingrédient par ligne : une quantité en g, kg, cl ou l, ou un nombre, puis le nom. Sans quantité pour le sel et les épices.
 ${ai === 'Claude'
-    ? 'Quand je te dis OK, ajoute dans Mon Assistant, avec le connecteur, chaque recette à sa date, puis une seule liste de courses pour tous ces repas.'
+    ? 'Quand je te dis OK, ajoute dans Mon Assistant, avec le connecteur, chaque recette à sa date. N’ajoute aucun article aux courses : je choisirai dans l’application ce qui me manque.'
     : `Réponds seulement sous cette forme, pour chaque recette :
 
 REPAS jj/mm : nom du plat
@@ -98,3 +98,7 @@ export function readRecipes(answer: string, meals: Planned[]): Draft[] {
 
 export const draftInfo = (draft: Draft) => (draft.day ? longDay(draft.day) : 'Sans soir prévu')
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
+
+/** Les étapes d'une préparation, une par ligne, sans le numéro ou le tiret déjà écrit. */
+export const cookingSteps = (instructions: string) =>
+  instructions.split('\n').map((l) => l.trim().replace(/^(?:\d+\s*[.)]\s+|[-•*]\s+|étape\s+\d+\s*[:.–-]\s*)/i, '')).filter(Boolean)

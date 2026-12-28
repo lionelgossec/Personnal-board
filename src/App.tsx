@@ -7,6 +7,7 @@ import { ClaudeConsent } from './pages/ClaudeConsent'
 import { PhoneHome, WideHome } from './pages/Home'
 import { Login } from './pages/Login'
 import { Meals } from './pages/Meals'
+import { Cooking, cookingOver } from './pages/Cooking'
 import { Settings } from './pages/Settings'
 import { TaskLists } from './pages/Tasks'
 import { Icon, type IconName } from './ui/Icon'
@@ -70,7 +71,7 @@ export function App() {
 }
 
 function Shell() {
-  const { me, online, syncedAt } = useHome()
+  const { me, meals, recipes, online, syncedAt } = useHome()
   const path = useHash()
   const wide = useWide()
   const now = useMinute()
@@ -88,9 +89,16 @@ function Shell() {
   const time = syncedAt &&
     new Date(syncedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
   const status = online ? 'Tout est à jour' : 'Pas de réseau'
-  const page = {
+  const cooking = path.startsWith('recette/') ? path.slice('recette/'.length) : null
+  const page = cooking ? {
+    title: recipes.find((r) => r.id === cooking)?.name ?? 'Recette',
+    over: cookingOver(cooking, meals),
+    body: <Cooking key={cooking} id={cooking} />,
+  } : {
     agenda: { title: 'Agenda', over: date, body: <Agenda /> },
-    repas: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals /> },
+    repas: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals tab="Semaine" /> },
+    recettes: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals tab="Recettes" /> },
+    historique: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals tab="Historique" /> },
     courses: { title: 'Courses', over: 'Liste commune · lisible sans réseau', body: <ShoppingList /> },
     taches: { title: 'Tâches', over: 'Pour l’un, pour l’autre ou pour vous deux', body: <TaskLists /> },
     reglages: { title: 'Réglages', over: 'Mon Assistant', body: <Settings /> },
@@ -107,9 +115,15 @@ function Shell() {
       <main>
         <header className="top">
           <div><p>{page.over}</p><h1>{page.title}</h1></div>
-          <a className="icon" href={back ? '#/' : '#/reglages'} aria-label={back ? 'Retour à l’accueil' : 'Réglages'}>
-            <Icon name={back ? 'back' : 'settings'} />
-          </a>
+          {cooking ? (
+            <button className="icon" aria-label="Retour" onClick={() => { if (history.length > 1) history.back(); else location.hash = '#/repas' }}>
+              <Icon name="back" />
+            </button>
+          ) : (
+            <a className="icon" href={back ? '#/' : '#/reglages'} aria-label={back ? 'Retour à l’accueil' : 'Réglages'}>
+              <Icon name={back ? 'back' : 'settings'} />
+            </a>
+          )}
         </header>
         {!online && (
           <p className="offline" role="alert">
@@ -120,7 +134,7 @@ function Shell() {
       </main>
       <nav aria-label="Menu principal">
         {pages.map((p) => (
-          <a key={p.path} href={`#/${p.path}`} aria-current={path === p.path ? 'page' : undefined}>
+          <a key={p.path} href={`#/${p.path}`} aria-current={path === p.path || (p.path === 'repas' && (cooking || path === 'recettes' || path === 'historique')) ? 'page' : undefined}>
             <Icon name={p.icon} />{p.name}
           </a>
         ))}

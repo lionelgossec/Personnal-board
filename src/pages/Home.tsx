@@ -39,7 +39,9 @@ export function PhoneHome() {
   const [editing, setEditing] = useState<Task | null>(null)
   const open = openTasks(tasks)
   const left = toBuy(items)
-  const tonight = mealName(meals.find((m) => m.day === today()), recipes)
+  const meal = meals.find((m) => m.day === today())
+  const tonight = mealName(meal, recipes)
+  const recipe = recipes.find((r) => r.id === meal?.recipe_id)
   return (
     <>
       <VoiceButton />
@@ -56,10 +58,10 @@ export function PhoneHome() {
             : <p className="empty">Rien à faire. <a href="#/taches">Ajouter une tâche</a></p>}
       </section>
       <div className="tiles">
-        <a className="tile peach" href="#/repas">
+        <a className="tile peach" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
           <span>Ce soir</span>
           <strong>{loaded ? tonight || 'À choisir' : '…'}</strong>
-          <span className="clip">Voir la semaine</span>
+          <span className="clip">{recipe ? 'Voir la recette' : 'Voir la semaine'}</span>
         </a>
         <a className="tile" href="#/courses">
           <span>Courses</span>

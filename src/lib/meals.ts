@@ -67,3 +67,7 @@ export function shoppingNeeds(meals: Meal[], recipes: Recipe[], items: ShoppingI
 export function mealName(meal: Meal | undefined, recipes: Recipe[]) {
   return recipes.find((r) => r.id === meal?.recipe_id)?.name ?? meal?.label ?? ''
 }
+
+/** Les soirs passés où la recette était au menu, du plus récent au plus ancien. */
+export const cookedOn = (recipeId: string, meals: Meal[], now: string) =>
+  meals.filter((m) => m.recipe_id === recipeId && m.day < now).map((m) => m.day).sort().reverse()
