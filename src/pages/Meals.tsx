@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addDays, dayMonth, fullDay, longDay, today, weekday, weekOf } from '../lib/calendar'
 import { cookedOn, mealName } from '../lib/meals'
 import { needsNothing, type Draft } from '../lib/recipes'
+import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
 import { Icon } from '../ui/Icon'
 import { byName, MealSheet, NeedsSheet, RecipeSheet } from '../ui/Meals'
@@ -31,7 +32,7 @@ export function Meals({ tab }: { tab: keyof typeof tabs }) {
 export function MealWeek({ compact }: { compact?: boolean }) {
   const { meals, recipes, me, online, say } = useHome()
   const now = today()
-  const [start, setStart] = useState(now)
+  const [start, setStart] = useKept('week', now)
   const [step, setStep] = useState<Step | null>(null)
   const close = () => setStep(null)
   const week = weekOf(compact ? now : start)

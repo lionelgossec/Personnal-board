@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { addDays, addMonths, dayMonth, eventHour, eventsOn, longDay, monthName, monthOf, personName, shortDay, today, weekOf } from '../lib/calendar'
+import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { Icon } from '../ui/Icon'
@@ -8,8 +9,8 @@ const views = ['Jour', 'Semaine', 'Mois'] as const
 
 export function Agenda() {
   const { events, holidays, members, me, loaded, online } = useHome()
-  const [view, setView] = useState<(typeof views)[number]>('Jour')
-  const [day, setDay] = useState(today)
+  const [view, setView] = useKept<(typeof views)[number]>('view', 'Jour')
+  const [day, setDay] = useKept('day', today)
   const [editing, setEditing] = useState<EventDraft | null>(null)
   const now = today()
   const week = weekOf(day)

@@ -73,6 +73,18 @@ export function App() {
   )
 }
 
+/** Ouvre les réglages en notant, dans l'historique, qu'une page de l'application les précède. */
+function openSettings() {
+  location.hash = '#/reglages'
+  history.replaceState({ inside: true }, '')
+}
+
+/** Quitte les réglages vers la page d'où l'on vient, ou vers l'accueil s'ils ont été ouverts directement. */
+function leaveSettings() {
+  if (history.state?.inside) history.back()
+  else location.hash = '#/'
+}
+
 function Shell() {
   const { me, meals, recipes, homeItems, online, syncedAt } = useHome()
   const path = useHash()
@@ -114,7 +126,7 @@ function Shell() {
   }
   // Sur l'iPad partagé, le menu est caché : chaque page ramène à l'accueil.
   const tile = path === 'meteo' || path === 'maison'
-  const back = path === 'reglages' || tile || (kiosk && wide && path !== '')
+  const back = tile || (kiosk && wide && path !== '')
 
   return (
     <div className={kiosk && wide ? 'shell bare' : 'shell'}>
@@ -125,10 +137,12 @@ function Shell() {
             <button className="icon" aria-label="Retour" onClick={() => { if (history.length > 1) history.back(); else location.hash = '#/repas' }}>
               <Icon name="back" />
             </button>
+          ) : path === 'reglages' ? (
+            <button className="icon" aria-label="Retour" onClick={leaveSettings}><Icon name="back" /></button>
+          ) : back ? (
+            <a className="icon" href="#/" aria-label="Retour à l’accueil"><Icon name="back" /></a>
           ) : (
-            <a className="icon" href={back ? '#/' : '#/reglages'} aria-label={back ? 'Retour à l’accueil' : 'Réglages'}>
-              <Icon name={back ? 'back' : 'settings'} />
-            </a>
+            <button className="icon" aria-label="Réglages" onClick={openSettings}><Icon name="settings" /></button>
           )}
         </header>
         {!online && (
