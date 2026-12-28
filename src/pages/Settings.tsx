@@ -70,7 +70,7 @@ function Claude() {
         </>
       ) : (
         <>
-          <p>Ajoute des rendez-vous, des tâches et des courses en parlant à Claude. Dans Claude, ajoute un connecteur personnalisé avec cette adresse :</p>
+          <p>Ajoute des rendez-vous, des tâches, des courses et des recettes en parlant à Claude. Dans Claude, ajoute un connecteur personnalisé avec cette adresse :</p>
           <p className="code address">{CLAUDE_URL}</p>
           <button className="soft" onClick={() => navigator.clipboard.writeText(CLAUDE_URL).then(() => say('Adresse copiée'), () => say('La copie est bloquée par le navigateur'))}>Copier l’adresse</button>
         </>

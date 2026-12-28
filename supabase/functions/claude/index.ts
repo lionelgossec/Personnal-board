@@ -35,7 +35,15 @@ const items = z.array(z.discriminatedUnion("kind", [
     title,
     quantity: z.string().trim().max(40).optional().describe("Par exemple « 2 » ou « 500 g »"),
   }),
-])).min(1).max(40);
+  z.object({
+    kind: z.literal("recipe").describe("Recette d'un plat, gardée dans le carnet de recettes"),
+    title,
+    date: day.optional().describe("AAAA-MM-JJ, le soir où ce plat est prévu. À omettre sinon."),
+    ingredients: z.array(z.string().trim().min(1).max(90)).min(1).max(40)
+      .describe("Un ingrédient par élément : quantité en g, kg, cl ou l, ou un nombre, puis le nom. Par exemple « 400 g pâtes », « 4 œufs », « sel »"),
+    instructions: z.string().trim().max(4000).optional().describe("Les étapes, courtes, une par ligne"),
+  }),
+])).min(1).max(80);
 
 const answer = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
 
@@ -45,14 +53,19 @@ const handler = (user: string) =>
     server.registerTool("ajouter", {
       title: "Ajouter à Mon Assistant",
       description:
-        "Ajoute des rendez-vous, des tâches ou des articles de courses au tableau de bord familial « Mon Assistant ». " +
+        "Ajoute des rendez-vous, des tâches, des articles de courses ou des recettes au tableau de bord familial « Mon Assistant ». " +
         "À utiliser quand la personne demande d'y ajouter ou d'y noter quelque chose. " +
+        "Une recette n'ajoute pas ses ingrédients aux courses : envoie aussi les articles si la liste est demandée, " +
+        "en additionnant les quantités d'un même article. Un soir qui a déjà une recette garde la sienne. " +
         "Dates et heures sont celles de Paris. N'ajoute que ce qui a été demandé. " +
         "Cet outil ne permet ni de lire, ni de modifier, ni de supprimer ce qui s'y trouve.",
       inputSchema: z.object({ items }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     }, async ({ items }) => {
-      const { data, error } = await admin.rpc("add_from_claude", { person: user, items });
+      const { data, error } = await admin.rpc("add_from_claude", {
+        person: user,
+        items: items.map((i) => i.kind === "recipe" ? { ...i, ingredients: i.ingredients.join("\n") } : i),
+      });
       if (!error) return answer(data === 1 ? "C'est ajouté." : `${data} éléments ajoutés.`);
       // 22023 : refus prévu, dont le texte aide à corriger. Le reste ne sort pas du serveur.
       if (error.code === "22023") {

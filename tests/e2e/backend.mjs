@@ -86,7 +86,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     return [200, scalar ? result.rows[0]?.[name] || null : result.rows]
   }
 
-  async function rest(path, url, body, method, user, role) {
+  async function rest(path, url, body, method, user, role, prefer = '') {
     if (path.startsWith('rpc/')) return rpc(path.slice(4), body, user, role)
     const values = []
     const where = []
@@ -99,8 +99,8 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
     const cells = rows.map((row) => names.map((k) => `$${values.push(row[k])}`))
     const set = names.map((k, i) => [quote(k), cells[0][i]])
     const conflict = url.searchParams.get('on_conflict')
-    const merge = conflict
-      ? ` on conflict (${conflict}) do update set ${names.map((k) => `${quote(k)} = excluded.${quote(k)}`)}` : ''
+    const merge = !conflict ? '' : prefer.includes('ignore-duplicates') ? ` on conflict (${conflict}) do nothing`
+      : ` on conflict (${conflict}) do update set ${names.map((k) => `${quote(k)} = excluded.${quote(k)}`)}`
     for (const [key, value] of url.searchParams) {
       if (['select', 'columns', 'on_conflict'].includes(key)) continue
       if (key === 'order') {
@@ -174,7 +174,7 @@ export async function startBackend(db, { port, functionPort, env = {} }) {
       if (api === 'auth') return reply(...(await auth(path, url, body, req.method, user)))
       if (api !== 'rest') return reply(404, { message: 'absent de la doublure' })
       const role = bearer === SECRET ? 'service_role' : user ? 'authenticated' : 'anon'
-      return reply(...(await rest(path, url, body, req.method, user && { sub: user, client_id: claims.client_id }, role)))
+      return reply(...(await rest(path, url, body, req.method, user && { sub: user, client_id: claims.client_id }, role, req.headers.prefer)))
     } catch (error) {
       if (process.env.VERBOSE) console.error(req.method, req.url, error.message)
       reply(error.code === '42501' ? 403 : 400, { message: error.message, code: error.code })

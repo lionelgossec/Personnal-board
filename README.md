@@ -56,6 +56,6 @@ Ce dépôt est public. Il ne doit jamais contenir :
 
 L'accès aux données est contrôlé par la base elle-même, pas seulement par l'interface.
 
-L'assistant vocal n'envoie à OpenAI que l'enregistrement dicté et la date du jour, jamais les données du foyer. Il propose, la personne valide. Il s'arrête à 5 $ par mois.
+L'assistant vocal n'envoie à OpenAI que l'enregistrement dicté et la date du jour, jamais les données du foyer. Pour écrire une recette, seuls partent les noms des repas choisis et le nombre de personnes. Il propose, la personne valide. Il s'arrête à 5 $ par mois.
 
 Le connecteur pour Claude (`supabase/functions/claude/`) ajoute des rendez-vous, des tâches et des courses. Il ne peut rien lire, et chacun l'autorise puis le retire depuis l'application.
