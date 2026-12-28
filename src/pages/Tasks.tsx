@@ -6,7 +6,7 @@ import { AddForm } from '../ui/AddForm'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 
 export function TaskLists({ compact }: { compact?: boolean }) {
-  const { tasks, tasksLoaded, members, me, online, addTask, say } = useHome()
+  const { tasks, loaded, members, me, online, addTask, say } = useHome()
   // undefined : toutes ; null : « Nous deux ».
   const [filter, setFilter] = useState<string | null | undefined>(undefined)
   const [editing, setEditing] = useState<Task | null>(null)
@@ -38,7 +38,7 @@ export function TaskLists({ compact }: { compact?: boolean }) {
         </div>
       )}
       <AddForm label="Ajouter une tâche" onAdd={add} disabled={!online} />
-      {!tasksLoaded ? (
+      {!loaded ? (
         <p className="empty">{online ? 'Chargement des tâches…' : 'Les tâches reviendront avec le réseau.'}</p>
       ) : (
         <>

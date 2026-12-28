@@ -34,3 +34,32 @@ export type Task = {
   created_at: string
   deleted_at: string | null
 }
+
+export type Reminder = 'none' | 'hour' | 'eve'
+
+export type Event = {
+  id: string
+  title: string
+  /** null = « Nous deux » */
+  assignee_id: string | null
+  starts_on: string
+  /** null = toute la journée */
+  start_time: string | null
+  end_time: string | null
+  reminder: Reminder
+  created_at: string
+  deleted_at: string | null
+}
+
+export type Recipe = {
+  id: string
+  name: string
+  /** Un ingrédient par ligne. */
+  ingredients: string
+  instructions: string
+  created_at: string
+  deleted_at: string | null
+}
+
+/** Le repas d'un soir. */
+export type Meal = { day: string; recipe_id: string | null; label: string }

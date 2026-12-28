@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import pg from 'pg'
 
 const server = process.env.DATABASE_URL ?? 'postgres://postgres:postgres@127.0.0.1:5432/postgres'
@@ -6,7 +6,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 
 export type Database = Awaited<ReturnType<typeof createDatabase>>
 
-/** Base neuve avec le schéma du lot 1. `as` exécute avec les droits d'une personne connectée. */
+/** Base neuve avec le schéma complet. `as` exécute avec les droits d'une personne connectée. */
 export async function createDatabase(name: string) {
   const root = new pg.Client(server)
   await root.connect()
@@ -18,7 +18,12 @@ export async function createDatabase(name: string) {
   url.pathname = `/${name}`
   const pool = new pg.Pool({ connectionString: url.href })
   await pool.query(read('./stub.sql'))
-  await pool.query(read('../../supabase/migrations/20261223150000_lot1.sql'))
+  // Les fichiers « propres à Supabase » (tâches planifiées, temps réel) n'ont pas de sens ici.
+  const folder = '../../supabase/migrations/'
+  for (const file of readdirSync(new URL(folder, import.meta.url)).sort()) {
+    const sql = read(folder + file)
+    if (!sql.startsWith('-- Propre à Supabase')) await pool.query(sql)
+  }
 
   async function as(user: string | null, sql: string, values: unknown[] = [], role = 'authenticated') {
     const client = await pool.connect()

@@ -6,6 +6,9 @@ export type Backup = {
   exported_at: string
   shopping_items: { deleted_at: string | null }[]
   tasks: { deleted_at: string | null }[]
+  /** Absents des sauvegardes d'avant le lot 2. */
+  events?: { deleted_at: string | null }[]
+  recipes?: { deleted_at: string | null }[]
 }
 
 export async function createBackupKey() {

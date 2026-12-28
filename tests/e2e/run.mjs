@@ -19,23 +19,38 @@ mkdirSync(shots, { recursive: true })
 const github = await generateKeyPair('RS256')
 const received = []
 let pushStatus = 201
+// Faux OpenAI : note ce qui lui est envoyé et répond ce que l'essai a préparé.
+const openai = { calls: [], said: '', items: [] }
 const outside = createServer(async (req, res) => {
   if (req.url === '/jwks') return res.end(JSON.stringify({ keys: [{ ...(await exportJWK(github.publicKey)), kid: 'k', alg: 'RS256' }] }))
   const chunks = []
   for await (const c of req) chunks.push(c)
+  if (req.url.startsWith('/openai/')) {
+    const body = Buffer.concat(chunks)
+    openai.calls.push({ url: req.url, key: req.headers.authorization, body })
+    res.setHeader('Content-Type', 'application/json')
+    return res.end(JSON.stringify(req.url.endsWith('transcriptions')
+      ? { text: openai.said, usage: { type: 'duration', seconds: 4 } }
+      : {
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ items: openai.items }) }] }],
+        usage: { input_tokens: 500, output_tokens: 100 },
+      }))
+  }
   received.push({ url: req.url, headers: req.headers, body: Buffer.concat(chunks) })
   res.statusCode = pushStatus
   res.end()
 }).listen(5490)
 
 const db = await createDatabase('e2e')
-const backend = await startBackend(db, { port: 5400, functionPort: 5410, env: { BACKUP_JWKS_URL: 'http://127.0.0.1:5490/jwks' } })
+const backend = await startBackend(db, { port: 5400, functionPort: 5410, env: {
+  BACKUP_JWKS_URL: 'http://127.0.0.1:5490/jwks', OPENAI_BASE_URL: 'http://127.0.0.1:5490/openai', OPENAI_API_KEY: 'cle-essai',
+} })
 const site = await preview({ preview: { port: 5480, strictPort: true }, logLevel: 'error' })
-const browser = await chromium.launch()
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errors = []
 
 async function device(name, viewport, touch = true) {
-  const context = await browser.newContext({ viewport, hasTouch: touch, locale: 'fr-FR', timezoneId: 'Europe/Paris', deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] })
+  const context = await browser.newContext({ viewport, hasTouch: touch, locale: 'fr-FR', timezoneId: 'Europe/Paris', deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write', 'microphone'] })
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`))
@@ -67,6 +82,8 @@ const step = async (name, action) => {
   await action()
   console.log('✓', name)
 }
+// Dates comme le téléphone les voit : jour J + n à Paris.
+const day = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + n * 86_400_000))
 const fn = (name, body, headers = {}) =>
   fetch(`${backend.url}/functions/v1/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
 
@@ -187,7 +204,172 @@ try {
     await tablet.go('')
   })
 
+  await step('agenda : ajouter, voir en jour, semaine et mois, modifier, corbeille', async () => {
+    await phone.go('agenda')
+    const add = async (title, fields) => {
+      await phone.button('Ajouter un rendez-vous').click()
+      const sheet = phone.page.getByRole('dialog')
+      await sheet.getByLabel('Rendez-vous', { exact: true }).fill(title)
+      await fields(sheet)
+      await phone.button('Enregistrer').click()
+      await phone.page.getByText('Rendez-vous enregistré').waitFor()
+    }
+    await add('Retrait du colis', async (sheet) => {
+      await sheet.getByLabel('Début').fill('18:00')
+      await sheet.getByLabel('Fin').fill('18:30')
+      await sheet.getByRole('button', { name: 'Camille' }).click()
+      await phone.shot('10-rendez-vous')
+    })
+    await add('Livraison', (sheet) => sheet.getByRole('button', { name: 'La veille' }).click())
+    const rows = phone.page.locator('.rows .row')
+    assert.match(await rows.nth(0).innerText(), /Journée[\s\S]*Livraison/)
+    assert.match(await rows.nth(1).innerText(), /18:00[\s\S]*Retrait du colis[\s\S]*Jusqu’à 18:30[\s\S]*Camille/)
+    await phone.shot('11-agenda-jour')
+    await phone.button('Semaine').click()
+    await phone.page.locator('.mini', { hasText: 'Livraison' }).waitFor()
+    await phone.shot('12-agenda-semaine')
+    await phone.button('Mois').click()
+    assert.equal(await phone.page.locator('.month .dot.on').count(), 1)
+    await phone.shot('13-agenda-mois')
+    await phone.button('Mois suivant').click()
+    await phone.page.getByText('Rien de prévu').waitFor()
+    await phone.button('Aujourd’hui').click()
+    await rows.nth(0).click()
+    await phone.page.getByLabel('Rendez-vous', { exact: true }).fill('Livraison du canapé')
+    await phone.button('Enregistrer').click()
+    await phone.page.getByText('Livraison du canapé').click()
+    await phone.button('Supprimer').click()
+    await phone.page.getByText('mis à la corbeille').waitFor()
+    await phone.go('')
+    await phone.page.locator('.row', { hasText: 'Retrait du colis' }).waitFor()
+    await second.go('agenda')
+    await second.wake()
+    await second.page.locator('.row', { hasText: 'Retrait du colis' }).waitFor()
+  })
+
+  await step('repas : recettes, semaine, courses additionnées', async () => {
+    await phone.go('repas')
+    await phone.button('Recettes').click()
+    const recipe = async (name, ingredients) => {
+      await phone.button('Ajouter une recette').click()
+      await phone.page.getByLabel('Nom').fill(name)
+      await phone.page.getByLabel('Ingrédients').fill(ingredients)
+      await phone.button('Enregistrer').click()
+      await phone.page.locator('.row', { hasText: name }).waitFor()
+    }
+    await recipe('Quiche', '1 pâte brisée\n3 œufs\n20 cl de crème\n250 g beurre')
+    await recipe('Omelette', '6 œufs\nSel')
+    await phone.shot('14-recettes')
+    await phone.button('Semaine').click()
+    // La semaine prochaine, pour ne pas dépendre du jour de l'essai.
+    await phone.button('Semaine suivante').click()
+    const choose = async (weekday, pick) => {
+      await phone.page.locator('.meals .row', { hasText: weekday }).click()
+      await pick(phone.page.getByRole('dialog'))
+      await phone.page.getByRole('dialog').waitFor({ state: 'detached' })
+    }
+    await choose('Lundi', (s) => s.getByRole('button', { name: 'Quiche' }).click())
+    await choose('Mardi', (s) => s.getByRole('button', { name: 'Omelette' }).click())
+    await choose('Mercredi', async (s) => {
+      await s.getByLabel('Écrire un repas').fill('Restaurant')
+      await phone.shot('15-choisir-repas')
+      await s.getByRole('button', { name: 'OK' }).click()
+    })
+    await phone.shot('16-repas')
+    await phone.button('Préparer les courses').click()
+    const needs = phone.page.getByRole('dialog')
+    assert.match(await needs.locator('.row', { hasText: 'Œufs' }).innerText(), /9$/)
+    assert.equal(await needs.locator('.row', { hasText: 'Beurre' }).getAttribute('aria-pressed'), 'false')
+    await needs.locator('.row', { hasText: 'Sel' }).click()
+    await phone.shot('17-preparer-courses')
+    await phone.button('Ajouter 3 articles aux courses').click()
+    await phone.button('Voir').click()
+    await phone.page.locator('.row', { hasText: 'Pâte brisée' }).waitFor()
+    assert.match(await phone.page.locator('.row', { hasText: 'Crème' }).innerText(), /20 cl/)
+    assert.equal(await phone.page.locator('.row', { hasText: 'Sel' }).count(), 0)
+    await db.pool.query(`update meals set day = $1 where label = 'Quiche'`, [day(0)])
+    await phone.go('')
+    await phone.wake()
+    await phone.page.locator('.tile', { hasText: 'Quiche' }).waitFor()
+  })
+
+  const dictate = async (device, said, items) => {
+    Object.assign(openai, { said, items, calls: [] })
+    await device.page.getByRole('button', { name: /Appuie et parle/ }).click()
+    await device.page.getByText('Je t’écoute').waitFor()
+    await device.page.waitForTimeout(1200)
+    await device.page.getByRole('button', { name: 'J’ai fini' }).click()
+  }
+  const heard = (kind, title, fields = {}) => ({ kind, title, quantity: null, date: null, time: null, end_time: null, person: null, ...fields })
+  const counts = async () => (await db.pool.query('select (select count(*) from events) e, (select count(*) from tasks) t, (select count(*) from shopping_items) s')).rows[0]
+
+  await step('assistant : propose, laisse corriger et retirer, n’écrit qu’après accord', async () => {
+    const before = await counts()
+    await dictate(phone, 'Garage demain à 9 heures, ajoute du lait et deux baguettes', [
+      heard('event', 'Garage', { date: day(1), time: '09:00' }),
+      heard('shopping', 'Lait'), heard('shopping', 'Baguettes', { quantity: '2' }),
+      heard('task', 'Réserver la piscine', { person: 'nous' }),
+    ])
+    await phone.page.getByText('Je peux ajouter').waitFor()
+    await phone.shot('18-assistant')
+    assert.match(await phone.page.locator('.proposal').first().innerText(), /Garage[\s\S]*à 09:00, pour Alix/)
+    assert.deepEqual(await counts(), before)
+    await phone.button('Corriger').click()
+    await phone.page.getByRole('dialog').last().getByRole('button', { name: 'Camille' }).click()
+    await phone.button('Enregistrer').click()
+    await phone.page.locator('.proposal', { hasText: 'pour Camille' }).waitFor()
+    await phone.page.locator('.proposal', { hasText: 'piscine' }).getByRole('button', { name: 'Retirer' }).click()
+    await phone.button('Valider').click()
+    await phone.page.getByText('C’est ajouté').waitFor()
+    const after = await counts()
+    assert.deepEqual([after.e - before.e, after.t - before.t, after.s - before.s], [1, 0, 2])
+  })
+
+  await step('assistant : rien du foyer ne part chez OpenAI, la clé reste sur le serveur', async () => {
+    assert.deepEqual(openai.calls.map((c) => c.url), ['/openai/audio/transcriptions', '/openai/responses'])
+    assert.ok(openai.calls.every((c) => c.key === 'Bearer cle-essai'))
+    assert.ok(openai.calls[0].body.length > 1000)
+    const sent = JSON.parse(openai.calls[1].body)
+    assert.equal(sent.store, false)
+    assert.doesNotMatch(JSON.stringify(sent), /Alix|Camille|Beurre|plombier|Quiche/)
+    assert.equal((await fn('assistant', { audio: '', type: 'audio/webm' }, { apikey: 'local' })).status, 401)
+    assert.equal((await db.pool.query('select spent from private.ai_usage')).rows[0].spent, String(Math.ceil(4 * 75 + 500 * 0.2 + 100 * 1.2)))
+  })
+
+  await step('assistant : rien à ajouter, puis plafond de 5 $ atteint', async () => {
+    const before = await counts()
+    await dictate(phone, 'Il fait beau', [])
+    await phone.page.getByText('mais rien à ajouter').waitFor()
+    await phone.button('Annuler').click()
+    await db.pool.query('update private.ai_usage set spent = 4980000')
+    await dictate(phone, 'Ajoute du lait', [heard('shopping', 'Lait')])
+    await phone.page.getByText('Les 5 $ du mois sont atteints').waitFor()
+    assert.equal(openai.calls.length, 0)
+    await phone.shot('19-plafond')
+    await phone.button('Fermer').click()
+    assert.deepEqual(await counts(), before)
+    await db.pool.query('update private.ai_usage set spent = 420000')
+    await phone.go('reglages')
+    await phone.page.getByText('0,42 $ utilisés ce mois-ci').waitFor()
+  })
+
+  await step('l’iPad montre tout, ajoute un rendez-vous, sans modifier', async () => {
+    await tablet.wake()
+    await tablet.page.locator('.meals .row', { hasText: 'Quiche' }).waitFor()
+    assert.equal(await tablet.page.locator('.meals .row').first().isDisabled(), true)
+    await tablet.shot('20-ipad')
+    await tablet.page.getByRole('link', { name: 'Voir l’agenda' }).click()
+    await tablet.button('Ajouter un rendez-vous').click()
+    await tablet.page.getByRole('dialog').getByLabel('Rendez-vous', { exact: true }).fill('Dîner')
+    await tablet.button('Enregistrer').click()
+    await tablet.page.locator('.row', { hasText: 'Dîner' }).waitFor()
+    assert.equal(await tablet.page.locator('.row', { hasText: 'Dîner' }).isDisabled(), true)
+    await tablet.page.getByRole('link', { name: 'Retour à l’accueil' }).click()
+    await tablet.page.getByText('Repas de la semaine').waitFor()
+  })
+
   await step('corbeille : retirer puis restaurer', async () => {
+    await second.go('courses')
     await second.wake()
     await second.button('Retirer les articles cochés').click()
     await second.page.getByText('à retrouver dans la corbeille').waitFor()
@@ -262,9 +444,12 @@ try {
 
   await step('restauration complète après une grosse bêtise', async () => {
     const state = async () => (await db.pool.query(`select 'c' k, label, done_at is null o from shopping_items where deleted_at is null
-      union all select 't', title || due_on || coalesce(assignee_id::text, ''), done_at is null from tasks where deleted_at is null order by 1, 2`)).rows
+      union all select 't', title || due_on || coalesce(assignee_id::text, ''), done_at is null from tasks where deleted_at is null
+      union all select 'e', title || starts_on || coalesce(start_time::text, ''), true from events where deleted_at is null
+      union all select 'r', name || ingredients, true from recipes where deleted_at is null
+      union all select 'm', day || label, recipe_id is not null from meals order by 1, 2`)).rows
     const before = await state()
-    await db.pool.query(`delete from tasks; update shopping_items set label = 'Cassé'`)
+    await db.pool.query(`delete from tasks; delete from events; delete from meals; delete from recipes; update shopping_items set label = 'Cassé'`)
     await phone.page.reload()
     await phone.page.getByText('Dernière sauvegarde').waitFor()
     await phone.button('Restaurer une sauvegarde').click()
@@ -339,7 +524,7 @@ try {
     await phone.go('')
     await phone.page.getByText('Bonjour Alix').waitFor()
     await phone.page.screenshot({ path: `${shots}08-accueil.png` })
-    for (const path of ['', 'courses', 'taches', 'reglages']) {
+    for (const path of ['', 'agenda', 'repas', 'courses', 'taches', 'reglages']) {
       await phone.go(path)
       await phone.page.waitForTimeout(100)
       assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, path)

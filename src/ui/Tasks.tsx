@@ -3,6 +3,7 @@ import { useHome, type TaskPatch } from '../lib/store'
 import { assigneeName, dueLabel, isOverdue, localDay, shortTime } from '../lib/tasks'
 import type { Repeat, Task } from '../lib/types'
 import { Icon } from './Icon'
+import { PersonPicker } from './PersonPicker'
 import { Sheet } from './Sheet'
 
 export function TaskRow({ task, onEdit }: { task: Task; onEdit: (task: Task) => void }) {
@@ -36,7 +37,7 @@ const repeats: [Repeat, string][] = [
 ]
 
 export function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }) {
-  const { members, patchTask, say } = useHome()
+  const { patchTask, say } = useHome()
   const [form, setForm] = useState({
     title: task.title, notes: task.notes, assignee_id: task.assignee_id, priority: task.priority,
     due_on: task.due_on ?? '', due_time: task.due_time ? shortTime(task.due_time) : '', repeat: task.repeat,
@@ -61,19 +62,11 @@ export function TaskSheet({ task, onClose }: { task: Task; onClose: () => void }
     onClose()
   }
 
-  const people = [...members.filter((m) => m.role !== 'kiosk').map((m) => [m.id, m.display_name] as const), [null, 'Nous deux'] as const]
   return (
     <Sheet title="Modifier la tâche" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); save() }}>
         <label>Tâche<input value={form.title} maxLength={120} required pattern=".*\S.*" onChange={(e) => set({ title: e.target.value })} /></label>
-        <fieldset>
-          <legend>Pour qui ?</legend>
-          <div className="chips">
-            {people.map(([id, name]) => (
-              <button type="button" key={name + id} aria-pressed={form.assignee_id === id} onClick={() => set({ assignee_id: id })}>{name}</button>
-            ))}
-          </div>
-        </fieldset>
+        <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
         <div className="pair">
           <label>Date<input type="date" value={form.due_on} onChange={(e) => set({ due_on: e.target.value })} /></label>
           <label>Heure<input type="time" value={form.due_time} disabled={!form.due_on} onChange={(e) => set({ due_time: e.target.value })} /></label>

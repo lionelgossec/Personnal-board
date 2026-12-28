@@ -1,47 +1,88 @@
 import { useState } from 'react'
+import { eventsOn, today } from '../lib/calendar'
+import { mealName } from '../lib/meals'
 import { toBuy } from '../lib/shopping'
 import { useHome } from '../lib/store'
 import { openTasks } from '../lib/tasks'
-import type { Task } from '../lib/types'
+import type { Event, Task } from '../lib/types'
+import { EventRow, EventSheet } from '../ui/Events'
 import { ShoppingList } from '../ui/Shopping'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
+import { VoiceButton } from '../ui/Voice'
+import { MealWeek } from './Meals'
 import { TaskLists } from './Tasks'
+
+function TodayCard() {
+  const { events, loaded, online } = useHome()
+  const [editing, setEditing] = useState<Event | null>(null)
+  const list = eventsOn(events, today())
+  return (
+    <section className="card">
+      <header className="card-head">
+        <h2>Aujourd’hui</h2>
+        <a href="#/agenda" aria-label="Voir l’agenda">Tout voir</a>
+      </header>
+      {!loaded
+        ? <p className="empty">{online ? 'Chargement…' : 'L’agenda reviendra avec le réseau.'}</p>
+        : list.length
+          ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} onEdit={setEditing} />)}</ul>
+          : <p className="empty">Rien de prévu.</p>}
+      {editing && <EventSheet event={editing} onClose={() => setEditing(null)} />}
+    </section>
+  )
+}
 
 /** Téléphone : l'essentiel, puis « Tout voir ». */
 export function PhoneHome() {
-  const { tasks, tasksLoaded, items, online } = useHome()
+  const { tasks, loaded, items, meals, recipes, online } = useHome()
   const [editing, setEditing] = useState<Task | null>(null)
   const open = openTasks(tasks)
   const left = toBuy(items)
+  const tonight = mealName(meals.find((m) => m.day === today()), recipes)
   return (
     <>
+      <VoiceButton />
+      <TodayCard />
       <section className="card">
         <header className="card-head">
           <h2>À faire</h2>
           <a href="#/taches" aria-label="Voir toutes les tâches">Tout voir</a>
         </header>
-        {!tasksLoaded
+        {!loaded
           ? <p className="empty">{online ? 'Chargement…' : 'Les tâches reviendront avec le réseau.'}</p>
           : open.length
             ? <ul className="rows">{open.slice(0, 4).map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}</ul>
             : <p className="empty">Rien à faire. <a href="#/taches">Ajouter une tâche</a></p>}
       </section>
-      <a className="tile" href="#/courses">
-        <span>Courses</span>
-        <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
-        <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>
-      </a>
+      <div className="tiles">
+        <a className="tile peach" href="#/repas">
+          <span>Ce soir</span>
+          <strong>{loaded ? tonight || 'À choisir' : '…'}</strong>
+          <span className="clip">Voir la semaine</span>
+        </a>
+        <a className="tile" href="#/courses">
+          <span>Courses</span>
+          <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
+          <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>
+        </a>
+      </div>
       {editing && <TaskSheet task={editing} onClose={() => setEditing(null)} />}
     </>
   )
 }
 
-/** iPad et ordinateur : les deux listes côte à côte, utilisables directement. */
+/** iPad et ordinateur : tout côte à côte, utilisable directement. */
 export function WideHome() {
   const { items } = useHome()
   const left = toBuy(items).length
   return (
     <div className="columns">
+      <section>
+        <VoiceButton />
+        <TodayCard />
+        <header className="card-head"><h2>Repas de la semaine</h2></header>
+        <MealWeek compact />
+      </section>
       <section><header className="card-head"><h2>À faire</h2></header><TaskLists compact /></section>
       <section>
         <header className="card-head"><h2>Courses</h2><span className="meta">{left} à acheter</span></header>
