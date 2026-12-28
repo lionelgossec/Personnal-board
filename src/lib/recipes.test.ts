@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { askText, needsNothing, readRecipes } from './recipes'
+import { cookedOn } from './meals'
+import { askText, cookingSteps, needsNothing, readRecipes } from './recipes'
 
 const meals = [
   { day: '2027-01-05', name: 'Pâtes carbonara' },
@@ -15,6 +16,7 @@ test('le texte dit le nécessaire, et la forme attendue change avec l’IA', () 
   expect(claude).toContain('Quiche (j’ai déjà la recette : 3 œufs, 1 pâte brisée)')
   expect(claude).toContain('Restaurant (rien à acheter)')
   expect(claude).toContain('avec le connecteur')
+  expect(claude).toContain('N’ajoute aucun article aux courses')
   expect(askText(meals, 4, 'Gemini')).toContain('REPAS jj/mm')
 })
 
@@ -54,4 +56,15 @@ test('deux recettes pour le même soir : une seule y est placée', () => {
 test('repas sans courses', () => {
   for (const label of ['Restaurant', 'Restes', 'resto avec Papi']) expect(needsNothing(label), label).toBe(true)
   for (const label of ['Croque-monsieur', 'Gratin']) expect(needsNothing(label), label).toBe(false)
+})
+
+test('les étapes perdent leur numéro, jamais une quantité', () => {
+  expect(cookingSteps('1. Couper\n\n2) Cuire 10 min\n- Servir\nÉtape 4 : Manger\n1.2 kg de pommes, à peler'))
+    .toEqual(['Couper', 'Cuire 10 min', 'Servir', 'Manger', '1.2 kg de pommes, à peler'])
+})
+
+test('l’historique ne garde que les soirs passés, le plus récent en premier', () => {
+  const on = (day: string, recipe_id = 'a') => ({ day, recipe_id, label: 'Quiche' })
+  expect(cookedOn('a', [on('2026-12-01'), on('2027-01-05'), on('2026-12-20'), on('2026-12-21', 'b'), on('2027-01-04')], '2027-01-04'))
+    .toEqual(['2026-12-20', '2026-12-01'])
 })

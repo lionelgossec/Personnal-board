@@ -34,6 +34,7 @@ const firstOfMonth = (text: string) => text.replace(/\b1 (?=[a-zéû])/, '1er ')
 export const longDay = (day: string) =>
   capital(firstOfMonth(format(day, { weekday: 'long', day: 'numeric', month: 'long' })))
 export const dayMonth = (day: string) => firstOfMonth(format(day, { day: 'numeric', month: 'long' }))
+export const fullDay = (day: string) => firstOfMonth(format(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
 export const weekday = (day: string) => capital(format(day, { weekday: 'long' }))
 export const shortDay = (day: string) => weekday(day).slice(0, 3)
 export const monthName = (day: string) => capital(format(day, { month: 'long', year: 'numeric' }))

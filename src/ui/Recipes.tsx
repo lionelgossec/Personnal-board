@@ -93,9 +93,9 @@ export function AskSheet({ evenings: asked, onDrafts, onInner, onShop, onClose }
       ) : ai === 'Claude' ? (
         <>
           {arrived < waiting.length ? (
-            <p>Texte copié. Colle-le dans Claude, ajuste avec lui, puis dis-lui OK. Il envoie les recettes et les courses ici.</p>
+            <p>Texte copié. Colle-le dans Claude, ajuste avec lui, puis dis-lui OK. Il envoie les recettes ici, et tu choisiras les courses.</p>
           ) : <p>C’est arrivé : chaque repas a sa recette.</p>}
-          {arrived > 0 && <button className="primary big" onClick={() => { onClose(); location.hash = '#/courses' }}>Voir les courses</button>}
+          {arrived > 0 && onShop && <button className="primary big" onClick={onShop}>Choisir les courses</button>}
           {arrived < waiting.length && link}
           {!arrived && <p className="hint">Il faut que Claude soit relié à Mon Assistant. L’adresse à lui donner est dans les Réglages.</p>}
         </>
@@ -213,7 +213,7 @@ export function DraftsSheet({ drafts: first, onKept, onClose }: { drafts: Draft[
         setSaving(true)
         if (await keepRecipes(drafts)) onKept()
         else setSaving(false)
-      }}>Garder et voir les courses</button>
+      }}>Garder et choisir les courses</button>
       <button className="quiet" onClick={onClose}>Annuler</button>
     </Sheet>
   )
