@@ -119,7 +119,7 @@ try {
   await step('invitations : un adulte et un iPad partagé', async () => {
     await phone.go('reglages')
     const invite = async (name, role) => {
-      await phone.page.getByLabel('Inviter').fill(name)
+      await phone.page.getByLabel('Ajouter quelqu’un').fill(name)
       await phone.button(role).click()
       await phone.button('Créer un code').click()
       await phone.page.getByText(`Code pour ${name}`).waitFor()
@@ -128,6 +128,11 @@ try {
     adultCode = await invite('Camille', 'Adulte')
     kioskCode = await invite('iPad du salon', 'iPad partagé')
     await phone.page.screenshot({ path: `${shots}02-reglages.png`, fullPage: true })
+    await phone.page.getByLabel('Ajouter quelqu’un').fill('Noa')
+    await phone.button('Sans compte').click()
+    await phone.page.screenshot({ path: `${shots}02-sans-compte.png`, fullPage: true })
+    await phone.button('Ajouter').click()
+    await phone.page.locator('li', { hasText: 'Noa' }).getByText('Sans compte').waitFor()
     await second.join(adultCode, 'camille@example.com')
     await tablet.join(kioskCode)
   })
@@ -204,7 +209,7 @@ try {
     await tablet.go('reglages')
     await tablet.page.getByText('Cet appareil').waitFor()
     assert.equal(await tablet.page.getByText('Corbeille').count(), 0)
-    assert.equal(await tablet.page.getByText('Inviter').count(), 0)
+    assert.equal(await tablet.page.getByText('Ajouter quelqu’un').count(), 0)
     await tablet.go('')
   })
 
