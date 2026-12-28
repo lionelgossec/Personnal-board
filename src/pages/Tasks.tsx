@@ -1,34 +1,41 @@
 import { useState } from 'react'
 import { dueHouse } from '../lib/house'
-import { useKept } from '../lib/kept'
+import { remember, remembered } from '../lib/device'
 import { useHome } from '../lib/store'
-import { doneTasks, openTasks } from '../lib/tasks'
-import type { Task } from '../lib/types'
+import { doneTasks, localDay, openTasks } from '../lib/tasks'
+import { addDays } from '../lib/calendar'
 import { AddForm } from '../ui/AddForm'
 import { HouseTaskRow } from '../ui/House'
+import { Icon } from '../ui/Icon'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 
 export function TaskLists({ compact }: { compact?: boolean }) {
-  const { tasks, homeItems, loaded, members, me, online, addTask, say } = useHome()
-  // undefined : toutes ; null : « Nous deux ».
-  const [filter, setFilter] = useKept<string | null | undefined>('filter', undefined)
-  const [editing, setEditing] = useState<Task | null>(null)
+  const { tasks, homeItems, loaded, members, me, online, addTask, patchTask } = useHome()
+  // undefined : toutes ; null : « Nous deux ». Retenu sur l'appareil ; l'accueil large montre toujours tout.
+  const [chosen, setChosen] = useState(() => remembered('filtre'))
+  const filter = compact || !chosen ? undefined : chosen === 'deux' ? null : members.some((m) => m.id === chosen) ? chosen : undefined
+  const setFilter = (id: string | null | undefined) => {
+    const next = id === undefined ? null : id ?? 'deux'
+    remember('filtre', next)
+    setChosen(next)
+  }
   const [openId, setOpenId] = useState<string | null>(null)
+  /** La tâche qu'on vient d'ajouter, à compléter d'un appui. */
+  const [freshId, setFreshId] = useState<string | null>(null)
   const shown = tasks.filter((t) => filter === undefined || t.assignee_id === filter)
   const house = dueHouse(homeItems).filter((i) => filter === undefined || i.assignee_id === filter)
   const open = openTasks(shown)
   const done = doneTasks(shown)
   const people = members.filter((m) => m.role !== 'kiosk')
-  const toEdit = editing ?? tasks.find((t) => t.id === openId)
+  const toOpen = tasks.find((t) => t.id === openId)
+  const fresh = tasks.find((t) => t.id === freshId && !t.done_at)
   const filters: [string | null | undefined, string][] = [
     [undefined, 'Toutes'], ...people.map((m): [string, string] => [m.id, m.display_name]), [null, 'Nous deux'],
   ]
 
   async function add(title: string) {
     const id = await addTask({ title, ...(filter ? { assignee_id: filter } : {}) })
-    if (id && me.role !== 'kiosk') {
-      say({ text: 'Tâche ajoutée', action: { label: 'Date, personne…', run: () => setOpenId(id) } })
-    }
+    if (id && me.role !== 'kiosk') setFreshId(id)
     return id
   }
 
@@ -41,7 +48,25 @@ export function TaskLists({ compact }: { compact?: boolean }) {
           ))}
         </div>
       )}
-      <AddForm label="Ajouter une tâche" onAdd={add} disabled={!online} />
+      <AddForm docked label="Ajouter une tâche" onAdd={add} disabled={!online}>
+        {fresh && (
+          <div className="fresh">
+            <p role="status"><b>Ajoutée : {fresh.title}</b></p>
+            <button type="button" className="icon" aria-label="Terminé" onClick={() => setFreshId(null)}><Icon name="close" size={20} /></button>
+            <div className="chips" role="group" aria-label="Compléter la tâche">
+              {[['Aujourd’hui', localDay()], ['Demain', addDays(localDay(), 1)]].map(([name, due_on]) => (
+                <button type="button" key={name} aria-pressed={fresh.due_on === due_on} disabled={!online}
+                  onClick={() => patchTask(fresh.id, { due_on: fresh.due_on === due_on ? null : due_on })}>{name}</button>
+              ))}
+              {people.map((m) => (
+                <button type="button" key={m.id} aria-pressed={fresh.assignee_id === m.id} disabled={!online}
+                  onClick={() => patchTask(fresh.id, { assignee_id: fresh.assignee_id === m.id ? null : m.id })}>{m.display_name}</button>
+              ))}
+              <button type="button" onClick={() => { setOpenId(fresh.id); setFreshId(null) }}>Plus…</button>
+            </div>
+          </div>
+        )}
+      </AddForm>
       {!loaded ? (
         <p className="empty">{online ? 'Chargement des tâches…' : 'Les tâches reviendront avec le réseau.'}</p>
       ) : (
@@ -50,19 +75,19 @@ export function TaskLists({ compact }: { compact?: boolean }) {
             ? (
               <ul className="card rows">
                 {house.map((i) => <HouseTaskRow key={i.id} item={i} />)}
-                {open.map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}
+                {open.map((t) => <TaskRow key={t.id} task={t} onOpen={(task) => setOpenId(task.id)} />)}
               </ul>
             )
             : <p className="empty">Rien à faire ici.</p>}
-          {!compact && done.length > 0 && (
+          {done.length > 0 && (
             <details>
               <summary>Terminées depuis 14 jours ({done.length})</summary>
-              <ul className="card rows">{done.map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}</ul>
+              <ul className="card rows">{done.map((t) => <TaskRow key={t.id} task={t} onOpen={(task) => setOpenId(task.id)} />)}</ul>
             </details>
           )}
         </>
       )}
-      {toEdit && <TaskSheet key={toEdit.id} task={toEdit} onClose={() => { setEditing(null); setOpenId(null) }} />}
+      {toOpen && <TaskSheet key={toOpen.id} task={toOpen} onClose={() => setOpenId(null)} />}
     </>
   )
 }

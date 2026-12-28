@@ -57,7 +57,7 @@ const errors = []
 const weather = { down: false, asked: [] }
 async function answerWeather(route) {
   const url = new URL(route.request().url())
-  weather.asked.push(url)
+  weather.asked.push({ url, page: route.request().frame().page() })
   if (weather.down) return route.abort()
   if (url.hostname.startsWith('geocoding')) {
     return route.fulfill({ json: url.searchParams.get('name').startsWith('Val') ? { results: [
@@ -87,9 +87,13 @@ async function device(name, viewport, touch = true) {
   page.setDefaultTimeout(5000)
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`))
   await page.goto('http://localhost:5480/')
+  // « Annuler » existe dans les panneaux et dans les messages : l'essai dit toujours lequel.
   const button = (label) => page.getByRole('button', { name: label, exact: true })
   return {
     context, page, button,
+    undo: () => page.locator('.toast').getByRole('button', { name: 'Annuler' }).click(),
+    cancel: () => page.locator('.sheet .quiet', { hasText: /^Annuler$/ }).last().click(),
+    tick: (title) => page.getByRole('button', { name: `Fait : ${title}`, exact: true }),
     async join(code, email) {
       await button('J’ai un code d’invitation').click()
       await page.getByLabel('Code d’invitation').fill(code)
@@ -100,7 +104,7 @@ async function device(name, viewport, touch = true) {
         await page.getByLabel('Choisis un mot de passe').fill('un-mot-de-passe-long')
         await button('Créer mon compte').click()
       } else await button('Connecter cet appareil').click()
-      await page.getByText('Tout est à jour').waitFor()
+      await page.locator('.shell').waitFor()
     },
     go: (path) => page.evaluate((p) => { location.hash = `#/${p}` }, path),
     wake: () => page.evaluate(() => window.dispatchEvent(new Event('online'))),
@@ -179,10 +183,16 @@ try {
     await phone.page.locator('.row[aria-pressed=true]', { hasText: 'Pain' }).waitFor()
     await phone.button('Copier la liste').click()
     await phone.page.getByText('Liste copiée').waitFor()
-    assert.equal(await phone.page.evaluate(() => navigator.clipboard.readText()), '- Café\n- Pommes\n- Beurre (250 g)')
+    assert.equal(await phone.page.evaluate(() => navigator.clipboard.readText()), '- Pommes\n- Beurre (250 g)\n- Café')
     await second.go('courses')
     await second.wake()
     await second.page.locator('.row', { hasText: '250 g' }).waitFor()
+    // Un doublon n'est pas ajouté : il est montré là où il se trouve déjà.
+    await phone.page.getByLabel('Ajouter un article').fill('beurre')
+    await phone.button('Ajouter').click()
+    await phone.page.getByText('Beurre : déjà dans la liste').waitFor()
+    assert.equal(await phone.page.locator('.row', { hasText: /beurre/i }).count(), 1)
+    assert.deepEqual(await phone.page.locator('.aisles h3').allInnerTexts(), ['Fruits et légumes', 'Frais', 'Épicerie', 'Cochés'])
     await phone.shot('03-courses')
   })
 
@@ -191,7 +201,7 @@ try {
     const add = async (title) => {
       await phone.page.getByLabel('Ajouter une tâche').fill(title)
       await phone.button('Ajouter').click()
-      await phone.button('Date, personne…').click()
+      await phone.button('Plus…').click()
       await phone.page.getByRole('dialog').waitFor()
     }
     await add('Sortir les poubelles')
@@ -205,23 +215,46 @@ try {
     await phone.page.getByLabel('Important').check()
     await phone.page.getByLabel('Date').fill('2026-01-05')
     await phone.button('Enregistrer').click()
-    await add('Emballer les cadeaux')
-    await phone.button('Annuler').click()
-    await phone.page.getByText('En retard').waitFor()
+    // Les choix courants se font sans ouvrir la fiche.
+    await phone.page.getByLabel('Ajouter une tâche').fill('Emballer les cadeaux')
+    await phone.button('Ajouter').click()
+    const fresh = phone.page.getByRole('group', { name: 'Compléter la tâche' })
+    await fresh.getByRole('button', { name: 'Demain' }).click()
+    await fresh.getByRole('button', { name: 'Alix' }).click()
+    await phone.page.locator('.row', { hasText: /Emballer[\s\S]*Demain[\s\S]*Alix/ }).waitFor()
+    await phone.shot('04-tache-ajoutee')
+    await phone.button('Terminé').click()
+    await phone.page.getByText('En retard depuis').waitFor()
     await phone.shot('05-taches')
+
+    // Toucher à côté ne perd pas ce qui est écrit ; une erreur se lit par-dessus le panneau.
+    await phone.page.locator('.row', { hasText: 'Emballer' }).click()
+    await phone.page.getByLabel('Notes').fill('Papier au grenier')
+    await phone.page.mouse.click(195, 8)
+    await phone.page.getByText('Rien n’est encore enregistré').waitFor()
+    await phone.shot('05-quitter')
+    await phone.button('Continuer').click()
+    assert.equal(await phone.page.getByLabel('Notes').inputValue(), 'Papier au grenier')
+    await phone.button('Enregistrer').click()
+    await phone.page.getByText('Tâche modifiée').waitFor()
 
     const chore = phone.page.locator('.row', { hasText: 'Sortir les poubelles' })
     const before = await chore.innerText()
     assert.match(before, /Aujourd’hui à 23:59, chaque/)
-    await chore.click()
+    await phone.tick('Sortir les poubelles').click()
     await phone.page.getByText('Prochaine fois').waitFor()
     // La nouvelle date arrive à la relecture, juste après le message.
     await phone.page.locator('.row', { hasText: 'Sortir les poubelles', hasNotText: 'Aujourd’hui' }).waitFor()
-    await phone.button('Annuler').click()
+    await phone.undo()
     await phone.page.getByText('Aujourd’hui à 23:59').waitFor()
 
+    // Le filtre reste choisi d'une visite à l'autre.
     await phone.button('Camille').click()
     assert.equal(await phone.page.locator('.rows .row').count(), 1)
+    await phone.go('')
+    await phone.page.getByText('Bonjour Alix').waitFor()
+    await phone.go('taches')
+    assert.equal(await phone.button('Camille').getAttribute('aria-pressed'), 'true')
     await phone.button('Toutes').click()
   })
 
@@ -235,6 +268,15 @@ try {
     await tablet.page.locator('form', { has: tablet.page.getByLabel('Ajouter un article') }).getByRole('button').click()
     await tablet.page.locator('.row', { hasText: 'Lessive' }).click()
     await tablet.page.locator('.row[aria-pressed=true]', { hasText: 'Lessive' }).waitFor()
+    // Une tâche cochée par erreur se retrouve, et sa note se lit.
+    await tablet.page.locator('.row', { hasText: 'Emballer' }).click()
+    await tablet.page.getByRole('dialog').getByText('Papier au grenier').waitFor()
+    assert.equal(await tablet.page.getByRole('dialog').getByRole('textbox').count(), 0)
+    await tablet.button('Fermer').click()
+    await tablet.tick('Emballer les cadeaux').click()
+    await tablet.page.locator('summary', { hasText: 'Terminées' }).click()
+    await tablet.page.locator('.done .tick').click()
+    await tablet.page.locator('.done').waitFor({ state: 'detached' })
     await tablet.go('reglages')
     await tablet.page.getByText('Cet appareil').waitFor()
     assert.equal(await tablet.page.getByText('Corbeille').count(), 0)
@@ -338,10 +380,15 @@ try {
     await choose('Lundi', (s) => s.getByRole('button', { name: 'Quiche' }).click())
     await choose('Mardi', (s) => s.getByRole('button', { name: 'Omelette' }).click())
     await choose('Mercredi', async (s) => {
-      await s.getByLabel('Écrire un repas').fill('Restaurant')
+      await s.getByLabel('Ou écrire un repas').fill('Restaurant')
       await phone.shot('15-choisir-repas')
       await s.getByRole('button', { name: 'OK' }).click()
     })
+    // Un soir vidé par erreur revient d'un appui.
+    await choose('Mardi', (s) => s.getByRole('button', { name: 'Vider ce soir-là' }).click())
+    await phone.page.getByText('Soir vidé').waitFor()
+    await phone.undo()
+    await phone.page.locator('.meals .row', { hasText: /Mardi[\s\S]*Omelette/ }).waitFor()
     await phone.shot('16-repas')
     await phone.button('Préparer les courses').click()
     const needs = phone.page.getByRole('dialog')
@@ -409,7 +456,7 @@ try {
     await phone.button('Je la fais ce soir').click()
     await page.getByText('Notée pour ce soir').waitFor()
     assert.equal(await planned(), 'Omelette')
-    await phone.button('Annuler').click()
+    await phone.undo()
     await phone.button('Je la fais ce soir').waitFor()
     await page.waitForTimeout(300)
     assert.match(await planned(), /Quiche/)
@@ -469,7 +516,7 @@ try {
       openai.refuse = refuse
       await dictate(phone, 'Ajoute du lait', [])
       await phone.page.getByText('n’a pas accès au modèle').waitFor()
-      await phone.button('Annuler').click()
+      await phone.cancel()
       assert.equal(await spent(), before + cost)
     }
     openai.refuse = ''
@@ -479,10 +526,10 @@ try {
     const before = await counts()
     await dictate(phone, 'Il fait beau', [])
     await phone.page.getByText('mais rien à ajouter').waitFor()
-    await phone.button('Annuler').click()
+    await phone.cancel()
     await db.pool.query('update private.ai_usage set spent = 4980000')
     await dictate(phone, 'Ajoute du lait', [heard('shopping', 'Lait')])
-    await phone.page.getByText('Les 5 $ du mois sont atteints').waitFor()
+    await phone.page.getByText('En pause jusqu’au').waitFor()
     assert.equal(openai.calls.length, 0)
     await phone.shot('19-plafond')
     await phone.button('Fermer').click()
@@ -497,7 +544,7 @@ try {
     await phone.context.route(/^https:\/\/(claude\.ai|chatgpt\.com|gemini\.google\.com)/, (route) => route.fulfill({ body: 'Autre IA' }))
     const write = async (weekday, text) => {
       await page.locator('.meals .row', { hasText: weekday }).click()
-      await page.getByLabel('Écrire un repas').fill(text)
+      await page.getByLabel('Ou écrire un repas').fill(text)
       await phone.button('OK').click()
       await page.getByRole('dialog').waitFor({ state: 'detached' })
     }
@@ -514,6 +561,7 @@ try {
     // Une autre IA : le texte part dans le presse-papiers, la réponse revient collée.
     await phone.button('Préparer les courses').click()
     await phone.shot('31-ton-ia')
+    await page.locator('summary', { hasText: 'changer' }).click()
     await phone.button('ChatGPT').click()
     await phone.button('6').click()
     const opened = phone.context.waitForEvent('page')
@@ -539,20 +587,20 @@ try {
     await phone.button('Garder et choisir les courses').click()
     await page.getByRole('dialog').locator('.row', { hasText: 'Pâtes' }).waitFor()
     await phone.shot('34-courses')
-    await phone.button('Annuler').click()
+    await phone.cancel()
     assert.match(await evening('Lundi').innerText(), /Carbonara maison\s+Recette prête/)
 
     // L'IA intégrée, en second choix : seuls les noms des repas et le nombre de personnes partent.
     Object.assign(openai, { calls: [], recipes: [{ number: 1, name: 'Curry', ingredients: ['600 g poulet', 'Curry'], instructions: 'Mijoter.' }] })
     await phone.button('Préparer les courses').click()
-    assert.equal(await phone.button('ChatGPT').getAttribute('aria-pressed'), 'true')
+    await phone.button('Copier et ouvrir ChatGPT').waitFor()
     await phone.button('Continuer sans ces recettes').waitFor()
-    await phone.button('Utiliser l’IA intégrée').click()
+    await phone.button('Laisser Mon Assistant écrire').click()
     await phone.shot('35-ia-integree')
     await phone.button('Écrire 1 recette').click()
     await phone.button('Garder et choisir les courses').click()
     await page.getByRole('dialog').locator('.row', { hasText: 'Poulet' }).waitFor()
-    await phone.button('Annuler').click()
+    await phone.cancel()
     const sent = JSON.parse(openai.calls[0].body)
     assert.equal(sent.input[1].content, '1. Curry de poulet')
     assert.doesNotMatch(JSON.stringify(sent), /Alix|Camille|Noa|carbo/i)
@@ -561,6 +609,7 @@ try {
     // Claude : la recette arrive seule pendant que le panneau est ouvert.
     await write('Jeudi', 'Chili')
     await phone.button('Préparer les courses').click()
+    await page.locator('summary', { hasText: 'changer' }).click()
     await phone.button('Claude').click()
     const tab = phone.context.waitForEvent('page')
     await phone.button('Copier et ouvrir Claude').click()
@@ -672,7 +721,8 @@ try {
     await page.getByText('Aucune ville trouvée').waitFor()
     await page.getByLabel('Ajouter une ville').fill('Valb')
     await page.getByRole('dialog').getByText('Département, France').click()
-    await page.getByText('Valbourg ajouté').waitFor()
+    // Le message s'affiche dans le panneau ouvert, pas derrière lui.
+    await page.getByRole('dialog').getByText('Valbourg ajouté').waitFor()
     await phone.shot('30-lieux')
     await phone.button('Terminé').click()
     await page.getByText('Ressenti 6°, vent 15 km/h').waitFor()
@@ -681,9 +731,10 @@ try {
     assert.equal(await page.locator('.forecast li').count(), 7)
     await page.screenshot({ path: `${shots}31-meteo.png`, fullPage: true })
     // Au kilomètre près, et rien d'autre que la ville.
-    const asked = weather.asked.filter((u) => u.pathname === '/v1/forecast')
+    // L'iPad se relit tout seul chaque minute : ses demandes ne comptent pas ici.
+    const asked = weather.asked.filter((a) => a.page === page && a.url.pathname === '/v1/forecast')
     assert.equal(asked.length, 1)
-    assert.equal(asked[0].searchParams.get('latitude'), '44.12')
+    assert.equal(asked[0].url.searchParams.get('latitude'), '44.12')
     await db.pool.query(`insert into weather_places (household_id, name, latitude, longitude) select id, 'Plage', 43, 1 from households`)
     await phone.wake()
     await phone.button('Plage').waitFor()
@@ -741,22 +792,23 @@ try {
       await s.getByLabel('Garantie').fill('2099-03-12')
     })
     await page.getByText('Garantie jusqu’au 12 mars 2099').waitFor()
-    await page.locator('.toast').waitFor({ state: 'detached' })
+    await page.locator('.toast').waitFor({ state: 'detached', timeout: 12_000 })
     await phone.shot('34-maison')
 
     await phone.go('')
     const task = page.locator('.row', { hasText: 'Contrôler l’eau' })
-    assert.match(await task.innerText(), /En retard · Hier, Maison[\s\S]*Camille/)
+    assert.match(await task.innerText(), /En retard depuis hier, Maison[\s\S]*Camille/)
     await page.screenshot({ path: `${shots}35-accueil.png`, fullPage: true })
     await phone.go('taches')
     await phone.button('Alix').click()
     assert.equal(await task.count(), 0)
     await phone.button('Camille').click()
-    await task.click()
+    await phone.tick('Contrôler l’eau').click()
     await page.getByText('Prochaine fois').waitFor()
     await task.waitFor({ state: 'detached' })
-    await phone.button('Annuler').click()
+    await phone.undo()
     await task.waitFor()
+    await phone.button('Toutes').click()
 
     await phone.go('maison')
     await task.click()
@@ -805,13 +857,13 @@ try {
     assert.equal(await tablet.button('Modifier la recette').count(), 0)
     await tablet.shot('20-ipad-cuisiner')
     await tablet.button('Retour').click()
-    await tablet.page.getByRole('link', { name: 'Voir l’agenda' }).click()
+    await tablet.page.getByRole('link', { name: /agenda/i }).click()
     await tablet.button('Ajouter un rendez-vous').click()
     await tablet.page.getByRole('dialog').getByLabel('Rendez-vous', { exact: true }).fill('Dîner')
     await tablet.button('Enregistrer').click()
     await tablet.page.locator('.row', { hasText: 'Dîner' }).waitFor()
     assert.equal(await tablet.page.locator('.row', { hasText: 'Dîner' }).isDisabled(), true)
-    await tablet.page.getByRole('link', { name: 'Retour à l’accueil' }).click()
+    await tablet.page.getByRole('button', { name: 'Retour' }).click()
     await tablet.page.getByText('Repas de la semaine').waitFor()
   })
 
@@ -1004,7 +1056,7 @@ try {
       await phone.go(path)
       await phone.page.getByRole('heading', { name: title, level: 1 }).waitFor()
       if (path === 'courses') await phone.page.screenshot({ path: `${shots}08-roue-dentee.png` })
-      await phone.button('Réglages').click()
+      await phone.page.getByRole('link', { name: 'Réglages' }).click()
       await phone.page.getByRole('heading', { name: 'Réglages', level: 1 }).waitFor()
       if (path === 'courses') await phone.page.reload()
       await phone.button('Retour').click()
@@ -1016,7 +1068,7 @@ try {
     await phone.button('Mois').click()
     await phone.button('Mois suivant').click()
     const period = await phone.page.locator('.period b').innerText()
-    await phone.button('Réglages').click()
+    await phone.page.getByRole('link', { name: 'Réglages' }).click()
     await phone.button('Retour').click()
     await phone.page.locator('.month').waitFor()
     assert.equal(await phone.page.locator('.period b').innerText(), period)
@@ -1024,7 +1076,8 @@ try {
     await phone.page.getByRole('heading', { name: 'Courses', level: 1 }).waitFor()
     await phone.go('agenda')
     await phone.page.locator('.days').waitFor()
-    await phone.go('reglages')
+    await phone.page.goto('about:blank')
+    await phone.page.goto('http://localhost:5480/#/reglages')
     await phone.button('Retour').click()
     await phone.page.getByText('Bonjour Alix').waitFor()
     await tablet.noOverflow()

@@ -26,6 +26,16 @@ export function dayLabel(day: string, today = localDay()) {
   return format(day, { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
 }
 
+/** « depuis hier », « depuis 3 jours », « depuis janvier » : plus parlant qu'une date passée. */
+export function lateSince(day: string, today = localDay()) {
+  const gap = dayGap(day, today)
+  if (gap <= 1) return 'depuis hier'
+  if (gap < 14) return `depuis ${gap} jours`
+  if (gap < 60) return `depuis ${Math.floor(gap / 7)} semaines`
+  const sameYear = day.slice(0, 4) === today.slice(0, 4)
+  return `depuis ${format(day, { month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })}`
+}
+
 export function repeatLabel(repeat: Repeat, dueOn: string | null) {
   if (repeat === 'none' || !dueOn) return ''
   if (repeat === 'daily') return 'chaque jour'
@@ -47,7 +57,10 @@ export function isOverdue(task: Task, now = new Date()) {
 
 export function dueLabel(task: Task, now = new Date()) {
   if (!task.due_on) return 'Sans date'
-  const day = dayLabel(task.due_on, localDay(now)) + (task.due_time ? ` à ${shortTime(task.due_time)}` : '')
+  const today = localDay(now)
+  const time = task.due_time ? ` à ${shortTime(task.due_time)}` : ''
+  const day = !isOverdue(task, now) ? dayLabel(task.due_on, today) + time
+    : task.due_on < today ? `En retard ${lateSince(task.due_on, today)}` : `En retard, aujourd’hui${time}`
   return [day, repeatLabel(task.repeat, task.due_on)].filter(Boolean).join(', ')
 }
 

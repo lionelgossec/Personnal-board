@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { longDay } from '../lib/calendar'
 import { shoppingNeeds } from '../lib/meals'
-import { useHome } from '../lib/store'
+import { useHome, type RecipePatch } from '../lib/store'
+import { previous } from '../lib/undo'
 import type { Draft } from '../lib/recipes'
 import type { Meal, Recipe } from '../lib/types'
 import { Icon } from './Icon'
@@ -9,20 +10,46 @@ import { Sheet } from './Sheet'
 
 export const byName = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name, 'fr')
 
+/** Au-delà, la liste cacherait le reste du panneau. */
+const FEW = 6
+
 export function MealSheet({ day, onAsk, onClose }: { day: string; onAsk: () => void; onClose: () => void }) {
-  const { meals, recipes, setMeal } = useHome()
+  const { meals, recipes, setMeal, say } = useHome()
   const meal = meals.find((m) => m.day === day)
   const recipe = recipes.find((r) => r.id === meal?.recipe_id)
   const [text, setText] = useState(recipe ? '' : meal?.label ?? '')
-  const choose = (recipe_id: string | null, label: string) => {
-    void setMeal({ day, recipe_id, label })
+  const [all, setAll] = useState(false)
+  const sorted = [...recipes].sort(byName)
+  const choose = async (recipe_id: string | null, label: string) => {
     onClose()
+    if (label === (meal?.label ?? '') && recipe_id === (meal?.recipe_id ?? null)) return
+    if (!(await setMeal({ day, recipe_id, label }))) return
+    say({
+      text: label ? `${longDay(day)} : ${label}` : 'Soir vidé',
+      action: { label: 'Annuler', run: () => void setMeal(meal ?? { day, recipe_id: null, label: '' }) },
+    })
   }
   return (
     <Sheet title={`${longDay(day)}, le soir`} onClose={onClose}>
       {recipe && <button className="primary big" onClick={() => { location.hash = `#/recette/${recipe.id}` }}>Voir la recette</button>}
-      <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) choose(null, text.trim()) }}>
-        <label>Écrire un repas
+      {sorted.length > 0 && (
+        <section>
+          <h3>Choisir une recette</h3>
+          <ul className="card rows">
+            {sorted.slice(0, all ? undefined : FEW).map((r) => (
+              <li key={r.id}>
+                <button className="row" onClick={() => choose(r.id, r.name)}>
+                  <span className="label">{r.name}</span>
+                  {meal?.recipe_id === r.id && <><Icon name="check" size={18} /><span className="unseen">, choisie</span></>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!all && sorted.length > FEW && <button className="quiet left" onClick={() => setAll(true)}>Voir les {sorted.length} recettes</button>}
+        </section>
+      )}
+      <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void choose(null, text.trim()) }}>
+        <label>{sorted.length ? 'Ou écrire un repas' : 'Écrire un repas'}
           <span className="add">
             <input value={text} maxLength={120} placeholder="Restes, restaurant…" autoComplete="off" enterKeyHint="done" onChange={(e) => setText(e.target.value)} />
             <button className="primary">OK</button>
@@ -30,21 +57,6 @@ export function MealSheet({ day, onAsk, onClose }: { day: string; onAsk: () => v
         </label>
       </form>
       {!recipe && meal?.label && <button className="soft" onClick={onAsk}>Créer la recette de ce repas</button>}
-      {recipes.length > 0 ? (
-        <>
-          <p><b>Ou choisir une recette</b></p>
-          <ul className="card rows">
-            {[...recipes].sort(byName).map((r) => (
-              <li key={r.id}>
-                <button className="row" onClick={() => choose(r.id, r.name)}>
-                  <span className="label">{r.name}</span>
-                  {meal?.recipe_id === r.id && <Icon name="check" size={18} />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
       {meal?.label && <button className="danger" onClick={() => choose(null, '')}>Vider ce soir-là</button>}
       <button className="quiet" onClick={onClose}>Annuler</button>
     </Sheet>
@@ -64,20 +76,23 @@ export function RecipeSheet({ recipe, draft, onDraft, onClose }: {
   const set = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }))
   const link = form.instructions.match(/https?:\/\/\S+/)?.[0]
 
-  function save() {
+  async function save() {
+    onClose()
     const next = { ...form, name: form.name.trim() }
     if (onDraft) onDraft(next)
-    else if (!recipe) void addRecipe(next).then((saved) => saved && say('Recette enregistrée'))
-    else {
+    else if (!recipe) {
+      if (await addRecipe(next)) say('Recette enregistrée')
+    } else {
       const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== recipe[k as keyof typeof next]))
-      if (Object.keys(patch).length) void patchRecipe(recipe.id, patch)
+      if (Object.keys(patch).length && await patchRecipe(recipe.id, patch)) {
+        say({ text: 'Recette modifiée', action: { label: 'Annuler', run: () => void patchRecipe(recipe.id, previous(recipe as RecipePatch, patch)) } })
+      }
     }
-    onClose()
   }
 
   return (
-    <Sheet title={draft ? 'Corriger la recette' : recipe ? 'Modifier la recette' : 'Nouvelle recette'} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); save() }}>
+    <Sheet title={draft ? 'Corriger la recette' : recipe ? 'Modifier la recette' : 'Nouvelle recette'} onClose={onClose} typing={!recipe && !draft}>
+      <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label>Nom<input value={form.name} maxLength={120} required pattern=".*\S.*" placeholder="Par exemple Quiche lorraine" autoComplete="off" onChange={(e) => set({ name: e.target.value })} /></label>
         <label>Ingrédients, un par ligne<textarea rows={6} maxLength={4000} value={form.ingredients} placeholder={'400 g pâtes\n2 œufs'} onChange={(e) => set({ ingredients: e.target.value })} /></label>
         <label>Préparation ou lien (facultatif)<textarea rows={3} maxLength={8000} value={form.instructions} onChange={(e) => set({ instructions: e.target.value })} /></label>
@@ -110,7 +125,7 @@ export function NeedsSheet({ meals, period, onClose }: { meals: Meal[]; period: 
   }
 
   return (
-    <Sheet title="Qu’est-ce qu’il te manque ?" onClose={onClose}>
+    <Sheet title="Qu’est-ce qu’il te manque ?" onClose={onClose} guard={kept.size > 0}>
       <p className="hint">{period}. {needs.length ? 'Coche ce que tu n’as pas : seul ce qui est coché ira dans les courses.' : 'Aucun ingrédient à acheter.'}</p>
       {missing.length > 1 && (
         <button className="quiet left" onClick={() => setKept(new Set(kept.size ? [] : missing))}>{kept.size ? 'Tout décocher' : 'Tout cocher'}</button>

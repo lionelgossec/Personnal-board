@@ -6,6 +6,8 @@ const paths = {
   repeat: <path d="M4 11a8 8 0 0 1 14-4l2 2M20 5v4h-4M20 13a8 8 0 0 1-14 4l-2-2M4 19v-4h4" />,
   settings: <><path d="M10.3 5.2L10.6 2.6L13.4 2.6L13.7 5.2L15.6 6L17.6 4.4L19.6 6.4L18 8.4L18.8 10.3L21.4 10.6L21.4 13.4L18.8 13.7L18 15.6L19.6 17.6L17.6 19.6L15.6 18L13.7 18.8L13.4 21.4L10.6 21.4L10.3 18.8L8.4 18L6.4 19.6L4.4 17.6L6 15.6L5.2 13.7L2.6 13.4L2.6 10.6L5.2 10.3L6 8.4L4.4 6.4L6.4 4.4L8.4 6z" /><circle cx="12" cy="12" r="3" /></>,
   edit: <path d="M5 19l1-4L16 5l3 3L9 18z" />,
+  note: <path d="M6 4h12v16H6zM9 9h6M9 13h6" />,
+  close: <path d="M7 7l10 10M17 7L7 17" />,
   forward: <path d="M10 6l6 6-6 6" />,
   calendar: <><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></>,
   meal: <path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 5-4 9h4" />,

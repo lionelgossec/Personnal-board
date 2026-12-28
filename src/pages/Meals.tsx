@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addDays, dayMonth, fullDay, longDay, today, weekday, weekOf } from '../lib/calendar'
 import { cookedOn, mealName } from '../lib/meals'
 import { needsNothing, type Draft } from '../lib/recipes'
+import { replaceHash } from '../lib/nav'
 import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
 import { Icon } from '../ui/Icon'
@@ -22,7 +23,7 @@ export function Meals({ tab }: { tab: keyof typeof tabs }) {
   return (
     <>
       <div className="chips" role="group" aria-label="Affichage">
-        {(Object.keys(tabs) as (keyof typeof tabs)[]).map((t) => <button key={t} aria-pressed={tab === t} onClick={() => location.replace(tabs[t])}>{t}</button>)}
+        {(Object.keys(tabs) as (keyof typeof tabs)[]).map((t) => <button key={t} aria-pressed={tab === t} onClick={() => replaceHash(tabs[t])}>{t}</button>)}
       </div>
       {tab === 'Semaine' ? <MealWeek /> : tab === 'Recettes' ? <RecipeBook /> : <History />}
     </>
@@ -57,7 +58,7 @@ export function MealWeek({ compact }: { compact?: boolean }) {
   function prepare() {
     if (canEdit && eveningsOn(ahead).some((e) => e.missing)) setStep({ name: 'ask', days: ahead })
     else if (plannedOn(ahead).length) setStep({ name: 'shop', days: ahead })
-    else say(eveningsOn(ahead).length ? 'Aucun ingrédient à acheter pour ces repas' : 'Note d’abord un repas pour un soir à venir')
+    else say('Aucun ingrédient à acheter pour ces repas')
   }
 
   return (
@@ -77,10 +78,10 @@ export function MealWeek({ compact }: { compact?: boolean }) {
           const recipe = compact || !canEdit ? recipes.find((r) => r.id === meal?.recipe_id) : undefined
           return (
             <li key={d}>
-              <button className="row" disabled={!canEdit && !recipe} aria-label={`${longDay(d)} : ${dish || 'à choisir'}`}
+              <button className="row" disabled={!canEdit && !recipe}
                 onClick={() => { if (recipe) location.hash = `#/recette/${recipe.id}`; else setStep({ name: 'meal', day: d }) }}>
                 <span className={d === now ? 'weekday now' : 'weekday'}>{weekday(d)}</span>
-                <span className={dish ? 'label' : 'label none'}>{dish || (canEdit ? 'À choisir' : '')}
+                <span className={dish ? 'label' : 'label none'}>{dish || (canEdit ? 'À choisir' : 'Pas encore choisi')}
                   {!compact && dish && <span className="due">{stateOf(d)}</span>}
                 </span>
               </button>
@@ -89,7 +90,10 @@ export function MealWeek({ compact }: { compact?: boolean }) {
         })}
       </ul>
       {!compact && ahead.length > 0 && (
-        <button className="primary big" disabled={!online} onClick={prepare}>Préparer les courses</button>
+        <>
+          <button className="primary big" disabled={!online || !eveningsOn(ahead).length} onClick={prepare}>Préparer les courses</button>
+          {!eveningsOn(ahead).length && <p className="hint">Note d’abord un repas pour un soir à venir.</p>}
+        </>
       )}
       {step?.name === 'meal' && (
         <MealSheet day={step.day} onClose={close} onAsk={() => setStep({ name: 'ask', days: [step.day] })} />

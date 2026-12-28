@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { listAsText, sortItems } from './shopping'
+import { aisleOf, byAisle, listAsText, sortItems } from './shopping'
 import { byUrgency, dayLabel, dueLabel, isOverdue, localDay } from './tasks'
 import type { ShoppingItem, Task } from './types'
 
@@ -34,6 +34,9 @@ test('retard', () => {
   expect(isOverdue(task({ due_on: '2026-12-22', due_time: '18:00:00' }), now)).toBe(true)
   expect(isOverdue(task({ due_on: '2026-12-22', due_time: '19:00:00' }), now)).toBe(false)
   expect(isOverdue(task({ due_on: '2026-12-21', done_at: 'x' }), now)).toBe(false)
+  expect(dueLabel(task({ due_on: '2026-12-21' }), now)).toMatch(/^En retard depuis hier/)
+  expect(dueLabel(task({ due_on: '2026-12-19' }), now)).toMatch(/^En retard depuis 3 jours/)
+  expect(dueLabel(task({ due_on: '2026-12-22', due_time: '18:00' }), now)).toBe('En retard, aujourd’hui à 18:00')
 })
 
 test('ordre des tâches', () => {
@@ -53,5 +56,14 @@ test('liste de courses : ordre et copie', () => {
     item({ id: 'c', label: 'Café', created_at: '2' }),
   ]
   expect(sortItems(list).map((i) => i.id)).toEqual(['c', 'a', 'b'])
-  expect(listAsText(list)).toBe('- Café\n- Pain (2)')
+  expect(listAsText(list)).toBe('- Pain (2)\n- Café') // dans l’ordre des rayons
+})
+
+test('rayons du magasin', () => {
+  const same = (a: string, b: string) => expect(aisleOf(a)).toBe(aisleOf(b))
+  same('Pommes', 'courgettes')
+  same('Beurre', 'yaourts')
+  same('Lessive', 'éponges')
+  expect(aisleOf('Truc introuvable')).toBe(aisleOf('Machin'))
+  expect(byAisle([]).length).toBe(0)
 })

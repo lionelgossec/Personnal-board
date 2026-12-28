@@ -1,46 +1,53 @@
 import { useState } from 'react'
-import { categories, categoryName, houseInfo, logsOf, longDate, progresses, rhythmName, rhythms } from '../lib/house'
+import { categories, categoryName, dueText, houseInfo, logsOf, longDate, progresses, rhythmName, rhythms } from '../lib/house'
 import { useHome, type HouseFields } from '../lib/store'
 import { assigneeName, dayLabel, localDay } from '../lib/tasks'
 import type { HomeCategory, HomeItem } from '../lib/types'
-import { Icon } from './Icon'
+import { previous } from '../lib/undo'
 import { PersonPicker } from './PersonPicker'
+import { ReminderHint } from './Reminders'
 import { Sheet } from './Sheet'
+import { Who } from './Who'
 
 const isLate = (item: HomeItem) => !!item.due_on && item.due_on < localDay()
 
 /** Une échéance de la maison, affichée parmi les tâches. */
 export function HouseTaskRow({ item }: { item: HomeItem }) {
-  const { members, online, completeHouse } = useHome()
-  const late = isLate(item)
+  const { members } = useHome()
+  const [open, setOpen] = useState(false)
   return (
     <li>
-      <button className="row" disabled={!online} onClick={() => completeHouse(item)}>
-        <span className="box" />
+      <HouseTick item={item} />
+      <button className="row" onClick={() => setOpen(true)}>
         <span className="label">
           {item.title}
-          <span className={late ? 'due late' : 'due'}>{late && 'En retard · '}{dayLabel(item.due_on!)}, Maison</span>
+          <span className={isLate(item) ? 'due late' : 'due'}>{dueText(item.due_on!)}, Maison</span>
         </span>
-        <span className="who">{assigneeName(item, members)}</span>
+        <Who id={item.assignee_id} members={members} />
       </button>
-      <a className="icon" href="#/maison" aria-label={`Voir ${item.title} dans Maison`}><Icon name="forward" size={18} /></a>
+      {open && <HouseSheet item={item} onClose={() => setOpen(false)} />}
     </li>
   )
 }
 
+function HouseTick({ item }: { item: HomeItem }) {
+  const { online, completeHouse } = useHome()
+  return (
+    <button className="tick" disabled={!online} aria-label={`Fait : ${item.title}`} onClick={() => completeHouse(item)}>
+      <span className="box" />
+    </button>
+  )
+}
+
 export function HouseRow({ item, onOpen }: { item: HomeItem; onOpen: () => void }) {
-  const { homeLogs, online, completeHouse } = useHome()
+  const { homeLogs } = useHome()
   return (
     <li>
-      {item.due_on && (
-        <button className="tick" disabled={!online} aria-label={`C’est fait : ${item.title}`} onClick={() => completeHouse(item)}>
-          <span className="box" />
-        </button>
-      )}
+      {item.due_on && <HouseTick item={item} />}
       <button className="row" onClick={onOpen}>
         <span className="label">
           {item.title}
-          <span className={isLate(item) ? 'due late' : 'due'}>{isLate(item) && 'En retard · '}{houseInfo(item, homeLogs)}</span>
+          <span className={isLate(item) ? 'due late' : 'due'}>{houseInfo(item, homeLogs)}</span>
         </span>
         <span className="who">{categoryName[item.category]}</span>
       </button>
@@ -120,11 +127,13 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
     }
     // On n'envoie que ce qui a changé, pour ne pas écraser une modification faite ailleurs.
     const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== item[key as keyof HouseFields]))
-    if (Object.keys(patch).length) await patchHouse(item.id, patch)
+    if (Object.keys(patch).length && await patchHouse(item.id, patch)) {
+      say({ text: 'Fiche modifiée', action: { label: 'Annuler', run: () => void patchHouse(item.id, previous(item as Partial<HouseFields>, patch)) } })
+    }
   }
 
   return (
-    <Sheet title={item ? 'Modifier la fiche' : 'Ajouter à la maison'} onClose={onClose}>
+    <Sheet title={item ? 'Modifier la fiche' : 'Ajouter à la maison'} onClose={onClose} typing={!item}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label>Nom<input value={form.title} maxLength={120} required pattern=".*\S.*" autoComplete="off" placeholder={`Par exemple ${examples[form.category][0]}`} onChange={(e) => set({ title: e.target.value })} /></label>
         <Choice legend="Rubrique" options={categories} value={form.category} onChange={(c) => set({ category: c })} />
@@ -136,7 +145,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
         {form.due_on && (
           <>
             <Choice legend="Ça revient" options={rhythms} value={form.every_months} onChange={(every_months) => set({ every_months })} />
-            <p className="hint">Ce jour-là, dans les tâches, avec un rappel à 8 h si les notifications sont activées.</p>
+            <ReminderHint>Ce jour-là, dans les tâches, avec un rappel à 8 h.</ReminderHint>
           </>
         )}
         <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
