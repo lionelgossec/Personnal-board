@@ -112,7 +112,7 @@ test('Claude ajoute au travail du responsable seulement', async () => {
     { kind: 'work', type: 'answer', title: 'Client', date: '2099-01-09', waiting: false },
     { kind: 'work', type: 'task', title: 'Trier' },
   ])
-  expect((await db.as(owner, 'select kind, title, due_on::text, start_time, minutes, alert_days, waiting from work_items order by title')).rows).toEqual([
+  expect((await db.as(owner, 'select kind, title, due_on::text, start_time, minutes, alert_days, waiting from work_items order by title collate "C"')).rows).toEqual([
     { kind: 'document', title: 'Bilan', due_on: '2099-01-08', start_time: null, minutes: 90, alert_days: [7, 0], waiting: true },
     { kind: 'answer', title: 'Client', due_on: '2099-01-09', start_time: null, minutes: 90, alert_days: [3, 1, 0], waiting: false },
     { kind: 'task', title: 'Trier', due_on: null, start_time: null, minutes: 90, alert_days: [3, 1, 0], waiting: true },
