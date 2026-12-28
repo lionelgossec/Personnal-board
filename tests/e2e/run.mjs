@@ -898,6 +898,7 @@ try {
     // Une durée lance tout de suite ; le temps continue si l'application se ferme.
     await phone.button('25 min').click()
     await page.waitForFunction(() => /^24:5\d$/.test(document.querySelector('[role=timer]')?.textContent))
+    await sheet.getByText(/Ne pas déranger, et choisis 25 min/).waitFor()
     await phone.shot('42-concentration-directe')
     await page.reload()
     await page.getByRole('button', { name: /^En cours, encore 24:\d\d$/ }).click()

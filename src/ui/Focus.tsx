@@ -102,7 +102,7 @@ export function FocusSheet({ focus: { running, start, stop }, onClose }: { focus
         ? <button className="primary big" disabled={!online} onClick={() => { end(); void toggleWork(subject) }}>J’ai fini</button>
         : <button className="primary big" onClick={end}>{over ? 'Fermer' : 'Arrêter'}</button>}
       {subject && <button className="quiet" onClick={end}>{over ? 'Pas encore terminé' : 'Arrêter sans terminer'}</button>}
-      {!over && <p className="hint">Pour tout couper, pose ton téléphone écran contre la table (« Flip to Shhh », dans Paramètres, Système, Gestes). {awake && 'L’écran reste allumé.'}</p>}
+      {!over && <p className="hint">Pour tout couper : ouvre le volet du haut, touche Modes, puis Ne pas déranger, et choisis {duration(Math.max(1, Math.ceil(left / 60_000)))}. {awake && 'L’écran reste allumé.'}</p>}
     </Sheet>
   )
 }
