@@ -1,5 +1,5 @@
 import { dayLabel, lateSince, localDay } from './tasks'
-import type { HomeCategory, HomeItem, HomeLog } from './types'
+import type { HomeCategory, HomeItem, HomeLog, Repeat } from './types'
 
 export const categories: [HomeCategory, string][] = [
   ['upkeep', 'Entretien'], ['pool', 'Piscine'], ['garden', 'Jardin'], ['works', 'Travaux'], ['equipment', 'Équipements'],
@@ -16,6 +16,23 @@ export const rhythmName = (every: HomeItem['every_months']) => rhythms.find(([va
 /** L'échéance la plus proche d'abord ; sans échéance, par nom. */
 export const byDue = (a: HomeItem, b: HomeItem) =>
   (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999') || a.title.localeCompare(b.title, 'fr')
+
+/** Fait une fois pour toutes : plus d'échéance, et rien de prévu ensuite. Un équipement reste une fiche à garder. */
+export function isFinished(item: HomeItem, logs: HomeLog[]) {
+  if (item.due_on || item.category === 'equipment') return false
+  return item.category === 'works' ? item.progress === 'done' : logs.some((l) => l.item_id === item.id)
+}
+
+/** Le rythme d'une tâche, dit avec ceux de la maison. */
+export const monthsOf = (repeat: Repeat): HomeItem['every_months'] => (repeat === 'monthly' ? 1 : repeat === 'yearly' ? 12 : null)
+
+/** Une fiche redevient une tâche si rien ne s'y perd : ni historique, ni garantie, ni rythme inconnu des tâches. */
+export const canBeTask = (item: HomeItem, logs: HomeLog[]) =>
+  !item.warranty_until && item.every_months !== 3 && item.every_months !== 6 && !logs.some((l) => l.item_id === item.id)
+
+export const asTask = ({ title, notes, assignee_id, due_on, every_months }: HomeItem) => ({
+  title, notes, assignee_id, due_on, repeat: (every_months === 1 ? 'monthly' : every_months === 12 ? 'yearly' : 'none') as Repeat,
+})
 
 /** Ce qui est à faire aujourd'hui ou en retard : affiché aussi parmi les tâches. */
 export const dueHouse = (items: HomeItem[], today = localDay()) =>

@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchSnapshot, OfflineError, onRemoteChange, run, SESSION_KEY, supabase, type Snapshot } from './api'
 import { forgetDevice } from './device'
+import { asTask } from './house'
 import type { Draft } from './recipes'
 import { dayLabel } from './tasks'
 import type { Event, HomeItem, Meal, Place, Recipe, ShoppingItem, Task } from './types'
@@ -71,7 +72,10 @@ type Store = {
   addHouse: (fields: HouseFields) => Promise<boolean>
   patchHouse: (id: string, patch: Partial<HouseFields> & { deleted_at?: string }) => Promise<boolean>
   /** « C'est fait » : note le passage et calcule la prochaine échéance. */
-  completeHouse: (item: HomeItem, note?: string) => Promise<void>
+  completeHouse: (item: HomeItem, note?: string, ended?: boolean) => Promise<void>
+  /** Range une tâche dans la maison, ou l'inverse. */
+  taskToHouse: (task: Task, fields: HouseFields) => Promise<void>
+  houseToTask: (item: HomeItem) => Promise<void>
   addPlace: (city: City) => Promise<string | null>
   pinPlace: (id: string) => Promise<boolean>
   dropPlace: (id: string) => Promise<boolean>
@@ -258,6 +262,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         () => run(supabase.from('tasks').update(patch).eq('id', id)),
       )
 
+    /** Change de liste : la copie d'abord, puis l'original à la corbeille. Rien ne se perd si le réseau coupe entre les deux. */
+    async function move(from: { table: string; id: string }, to: { table: string; fields: object }, text: string) {
+      const id = crypto.randomUUID()
+      const trash = (table: string, row: string, deleted_at: string | null) =>
+        run(supabase.from(table).update({ deleted_at }).eq('id', row))
+      const moved = await attempt(async () => {
+        await run(supabase.from(to.table).insert({ id, ...to.fields }))
+        try {
+          await trash(from.table, from.id, new Date().toISOString())
+        } catch (error) {
+          await trash(to.table, id, new Date().toISOString()).catch(console.error)
+          throw error
+        }
+      })
+      if (!moved) return
+      say({
+        text,
+        action: { label: 'Annuler', run: () => void attempt(async () => {
+          await trash(from.table, from.id, null)
+          await trash(to.table, id, new Date().toISOString())
+        }) },
+      })
+    }
+
     return {
       patchItems,
       patchTask,
@@ -351,13 +379,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           () => run(supabase.from('home_items').update(patch).eq('id', id)),
         ),
 
-      async completeHouse(item: HomeItem, note = '') {
+      taskToHouse: (task: Task, fields: HouseFields) =>
+        move({ table: 'tasks', id: task.id }, { table: 'home_items', fields }, 'Rangé dans Maison'),
+
+      houseToTask: (item: HomeItem) =>
+        move({ table: 'home_items', id: item.id }, { table: 'tasks', fields: asTask(item) }, 'Remis dans les tâches'),
+
+      async completeHouse(item: HomeItem, note = '', ended = false) {
         // La base calcule la prochaine date et nous la rend.
         await attempt(async () => {
           const [done] = await run(supabase.rpc('complete_home_item', { item: item.id, note })) as { log_id: string; next_due_on: string | null }[]
+          if (ended) await run(supabase.from('home_items').update({ progress: 'done' }).eq('id', item.id))
           say({
             text: done.next_due_on ? `Fait. Prochaine fois : ${dayLabel(done.next_due_on).toLowerCase()}` : 'Fait, gardé dans l’historique',
-            action: { label: 'Annuler', run: () => void attempt(() => run(supabase.rpc('undo_home_log', { log: done.log_id }))) },
+            action: { label: 'Annuler', run: () => void attempt(async () => {
+              await run(supabase.rpc('undo_home_log', { log: done.log_id }))
+              if (ended) await run(supabase.from('home_items').update({ progress: item.progress }).eq('id', item.id))
+            }) },
           })
         })
       },

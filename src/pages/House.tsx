@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { byDue, categories, dueHouse } from '../lib/house'
+import { byDue, categories, dueHouse, isFinished } from '../lib/house'
 import { useHome } from '../lib/store'
 import type { HomeCategory } from '../lib/types'
 import { HouseForm, HouseRow, HouseSheet } from '../ui/House'
@@ -9,11 +9,13 @@ export function houseOver(due: number) {
 }
 
 export function House() {
-  const { homeItems, loaded, online } = useHome()
+  const { homeItems, homeLogs, loaded, online } = useHome()
   const [filter, setFilter] = useState<HomeCategory | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const shown = homeItems.filter((i) => !filter || i.category === filter).sort(byDue)
+  const inFilter = homeItems.filter((i) => !filter || i.category === filter).sort(byDue)
+  const shown = inFilter.filter((i) => !isFinished(i, homeLogs))
+  const finished = inFilter.filter((i) => isFinished(i, homeLogs))
   const open = homeItems.find((i) => i.id === openId)
   if (!loaded) return <p className="empty">{online ? 'Chargement…' : 'La maison reviendra avec le réseau.'}</p>
   return (
@@ -24,8 +26,14 @@ export function House() {
       </div>
       {shown.length
         ? <ul className="card rows house">{shown.map((i) => <HouseRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>
-        : <p className="empty">{filter ? 'Rien dans cette rubrique pour l’instant.' : 'Commence par ce qui revient souvent : un filtre à nettoyer, une révision, la haie.'}</p>}
+        : <p className="empty">{filter ? 'Rien dans cette rubrique pour l’instant.' : finished.length ? 'Tout est fait.' : 'Commence par ce qui revient souvent : un filtre à nettoyer, une révision, la haie.'}</p>}
       <button className="primary big" disabled={!online} onClick={() => setAdding(true)}>Ajouter</button>
+      {finished.length > 0 && (
+        <details>
+          <summary>Déjà fait ({finished.length})</summary>
+          <ul className="card rows house">{finished.map((i) => <HouseRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>
+        </details>
+      )}
       <p className="hint">Le jour venu, ce qui a une échéance s’affiche aussi dans les tâches.</p>
       {open && <HouseSheet key={open.id} item={open} onClose={() => setOpenId(null)} />}
       {adding && <HouseForm category={filter ?? undefined} onClose={() => setAdding(false)} />}

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { byDue, dueHouse, houseInfo } from './house'
+import { asTask, byDue, canBeTask, dueHouse, houseInfo, isFinished, monthsOf } from './house'
 import type { HomeItem } from './types'
 import { daysOf, hoursOf, rainNews, sky, skyName, type Forecast } from './weather'
 
@@ -23,6 +23,28 @@ test('maison : la ligne sous le nom dit l’essentiel', () => {
   expect(info({ category: 'equipment', warranty_until: '2026-03-12' })).toBe('Garantie finie depuis le 12 mars 2026')
   expect(info({}, [{ id: 'l', item_id: '1', done_on: '2026-10-04', note: '', created_at: 'x' }])).toBe('Fait le 4 octobre 2026')
   expect(info({})).toBe('Sans échéance')
+})
+
+test('maison : ce qui est fait une fois pour toutes quitte la liste', () => {
+  const logs = [{ id: 'l', item_id: '1', done_on: '2026-10-04', note: '', created_at: 'x' }]
+  expect(isFinished(item({}), [])).toBe(false)
+  expect(isFinished(item({}), logs)).toBe(true)
+  expect(isFinished(item({ due_on: '2027-02-20' }), logs)).toBe(false)
+  expect(isFinished(item({ category: 'equipment' }), logs)).toBe(false)
+  // Un chantier garde ses étapes dans l'historique sans être fini.
+  expect(isFinished(item({ category: 'works', progress: 'doing' }), logs)).toBe(false)
+  expect(isFinished(item({ category: 'works', progress: 'done' }), [])).toBe(true)
+})
+
+test('maison : une fiche redevient une tâche si rien ne s’y perd', () => {
+  expect(canBeTask(item({ due_on: '2027-01-05', every_months: 12 }), [])).toBe(true)
+  expect(canBeTask(item({ due_on: '2027-01-05', every_months: 3 }), [])).toBe(false)
+  expect(canBeTask(item({ category: 'equipment', warranty_until: '2028-03-12' }), [])).toBe(false)
+  expect(canBeTask(item({}), [{ id: 'l', item_id: '1', done_on: '2026-10-04', note: '', created_at: 'x' }])).toBe(false)
+  for (const repeat of ['none', 'monthly', 'yearly'] as const) {
+    expect(asTask(item({ due_on: '2027-01-05', every_months: monthsOf(repeat) })).repeat).toBe(repeat)
+  }
+  expect(monthsOf('weekly')).toBe(null)
 })
 
 /** Prévisions à partir du 5 janvier à minuit, à Paris (UTC+1), 7 jours. */

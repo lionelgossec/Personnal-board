@@ -135,14 +135,29 @@ nav {
   position: fixed;
   z-index: 3;
   inset: auto 0 0;
-  display: flex;
-  gap: 4px;
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   background: var(--paper);
   border-top: 1px solid var(--line);
 }
+/* Cinq onglets visibles, les autres en faisant glisser. */
+.menu-tabs { display: flex; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+.menu-tabs::-webkit-scrollbar { display: none; }
+.menu-more {
+  position: absolute;
+  top: 8px;
+  height: 60px;
+  width: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+  background: var(--paper);
+  pointer-events: none;
+}
+.menu-more.before { left: 0; }
+.menu-more.after { right: 0; }
 nav a {
-  flex: 1;
+  flex: 0 0 calc((100% - 16px) / 5);
+  scroll-snap-align: start;
   display: grid;
   place-items: center;
   align-content: center;
@@ -463,6 +478,7 @@ input.code { text-transform: uppercase; }
 
 /* iPad en portrait : deux colonnes, menu en bas. */
 @media (min-width: 700px) {
+  nav a { flex: 1; }
   .shell > main { max-width: 720px; }
   .shell > main.full { max-width: 900px; }
   .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
@@ -477,7 +493,8 @@ input.code { text-transform: uppercase; }
   .shell > main.full { max-width: 1180px; }
   h1 { font-size: 2.375rem; line-height: 2.75rem; }
   h2 { font-size: 1.25rem; }
-  nav { position: sticky; top: 0; inset-inline: auto; height: 100dvh; flex-direction: column; padding: 28px 14px; border: 0; border-right: 1px solid var(--line); }
+  nav { position: sticky; top: 0; inset-inline: auto; height: 100dvh; padding: 28px 14px; border: 0; border-right: 1px solid var(--line); }
+  .menu-tabs { flex-direction: column; }
   nav a { flex: none; min-height: 52px; display: flex; justify-content: start; align-items: center; gap: 12px; padding: 0 16px; font-size: 1rem; }
   .shell.bare { grid-template-columns: 1fr; }
   .shell.bare > main { margin: 0 auto; }
@@ -491,7 +508,7 @@ input.code { text-transform: uppercase; }
 
 /* Zoom très fort ou écran minuscule : le menu garde ses icônes, chaque nom reste lu à voix haute. */
 @media (max-width: 299px) {
-  nav { padding-inline: 4px; gap: 0; }
+  nav { padding-inline: 4px; }
   nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .shell > main { padding-inline: 10px; }
   .days { flex-wrap: wrap; }

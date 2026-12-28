@@ -20,6 +20,8 @@ export function TaskLists({ compact }: { compact?: boolean }) {
     setChosen(next)
   }
   const [openId, setOpenId] = useState<string | null>(null)
+  /** Ouvrir la tâche avec « Maison » déjà choisi. */
+  const [toHouse, setToHouse] = useState(false)
   /** La tâche qu'on vient d'ajouter, à compléter d'un appui. */
   const [freshId, setFreshId] = useState<string | null>(null)
   const shown = tasks.filter((t) => filter === undefined || t.assignee_id === filter)
@@ -58,6 +60,7 @@ export function TaskLists({ compact }: { compact?: boolean }) {
                 <button type="button" key={name} aria-pressed={fresh.due_on === due_on} disabled={!online}
                   onClick={() => patchTask(fresh.id, { due_on: fresh.due_on === due_on ? null : due_on })}>{name}</button>
               ))}
+              <button type="button" onClick={() => { setToHouse(true); setOpenId(fresh.id); setFreshId(null) }}>Maison…</button>
               {people.map((m) => (
                 <button type="button" key={m.id} aria-pressed={fresh.assignee_id === m.id} disabled={!online}
                   onClick={() => patchTask(fresh.id, { assignee_id: fresh.assignee_id === m.id ? null : m.id })}>{m.display_name}</button>
@@ -87,7 +90,7 @@ export function TaskLists({ compact }: { compact?: boolean }) {
           )}
         </>
       )}
-      {toOpen && <TaskSheet key={toOpen.id} task={toOpen} onClose={() => setOpenId(null)} />}
+      {toOpen && <TaskSheet key={toOpen.id} task={toOpen} toHouse={toHouse} onClose={() => { setOpenId(null); setToHouse(false) }} />}
     </>
   )
 }

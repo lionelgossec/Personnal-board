@@ -14,16 +14,18 @@ import { Cooking, cookingOver } from './pages/Cooking'
 import { Settings } from './pages/Settings'
 import { TaskLists } from './pages/Tasks'
 import { Weather } from './pages/Weather'
-import { Icon, type IconName } from './ui/Icon'
+import { Icon } from './ui/Icon'
+import { Menu, type Tab } from './ui/Menu'
 import { ShoppingList } from './ui/Shopping'
 import { ToastArea } from './ui/Toast'
 
-const pages: { path: string; name: string; icon: IconName }[] = [
+const pages: Tab[] = [
   { path: '', name: 'Accueil', icon: 'home' },
   { path: 'agenda', name: 'Agenda', icon: 'calendar' },
   { path: 'courses', name: 'Courses', icon: 'basket' },
   { path: 'taches', name: 'Tâches', icon: 'tasks' },
   { path: 'repas', name: 'Repas', icon: 'meal' },
+  { path: 'maison', name: 'Maison', icon: 'wrench' },
 ]
 
 function useHash() {
@@ -108,8 +110,9 @@ function Shell() {
     body: roomy ? <WideHome /> : <PhoneHome />,
   }
   // Sur l'iPad partagé, le menu est caché : chaque page ramène à l'accueil.
-  const tile = path === 'meteo' || path === 'maison'
-  const back = !!cooking || path === 'reglages' || tile || (kiosk && wide && path !== '')
+  const back = !!cooking || path === 'reglages' || path === 'meteo' || (kiosk && wide && path !== '')
+  // L'onglet allumé : la météo se lit depuis l'accueil, les recettes et l'historique depuis les repas.
+  const tab = path === 'meteo' ? '' : cooking || path === 'recettes' || path === 'historique' ? 'repas' : path
   const place = pages.find((p) => p.path === path)?.name ?? { recettes: 'Recettes', historique: 'Historique des repas' }[path] ?? page.title
 
   useEffect(() => {
@@ -141,13 +144,7 @@ function Shell() {
         )}
         {page.body}
       </main>
-      <nav aria-label="Menu principal">
-        {pages.map((p) => (
-          <a key={p.path} href={`#/${p.path}`} aria-current={path === p.path || (p.path === '' && tile) || (p.path === 'repas' && (cooking || path === 'recettes' || path === 'historique')) ? 'page' : undefined}>
-            <Icon name={p.icon} /><span>{p.name}</span>
-          </a>
-        ))}
-      </nav>
+      <Menu tabs={pages} current={tab} />
     </div>
   )
 }
