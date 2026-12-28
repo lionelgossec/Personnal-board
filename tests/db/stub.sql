@@ -20,3 +20,5 @@ create function auth.jwt() returns jsonb language sql stable as $$
 $$;
 grant usage on schema auth, public to anon, authenticated, service_role;
 grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
+-- Comme chez Supabase : le serveur lit et écrit toutes les tables.
+alter default privileges in schema public grant all on tables to service_role;

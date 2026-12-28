@@ -937,19 +937,40 @@ try {
     assert.match(received[0].headers.authorization, /^vapid t=/)
 
     // Déchiffrement comme le fait le téléphone (RFC 8291).
-    const { body } = received[0]
-    const salt = body.subarray(0, 16)
-    const keyLength = body[20]
-    const sender = body.subarray(21, 21 + keyLength)
-    const info = Buffer.concat([Buffer.from('WebPush: info\0'), receiver.getPublicKey(), sender])
-    const ikm = Buffer.from(hkdfSync('sha256', receiver.computeSecret(sender), auth, info, 32))
-    const key = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: aes128gcm\0', 16))
-    const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: nonce\0', 12))
-    const content = body.subarray(21 + keyLength)
-    const decipher = createDecipheriv('aes-128-gcm', key, nonce)
-    decipher.setAuthTag(content.subarray(-16))
-    const plain = Buffer.concat([decipher.update(content.subarray(0, -16)), decipher.final()])
-    assert.equal(JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString()).title, 'Sortir les poubelles')
+    const read = ({ body }) => {
+      const salt = body.subarray(0, 16)
+      const keyLength = body[20]
+      const sender = body.subarray(21, 21 + keyLength)
+      const info = Buffer.concat([Buffer.from('WebPush: info\0'), receiver.getPublicKey(), sender])
+      const ikm = Buffer.from(hkdfSync('sha256', receiver.computeSecret(sender), auth, info, 32))
+      const key = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: aes128gcm\0', 16))
+      const nonce = Buffer.from(hkdfSync('sha256', ikm, salt, 'Content-Encoding: nonce\0', 12))
+      const content = body.subarray(21 + keyLength)
+      const decipher = createDecipheriv('aes-128-gcm', key, nonce)
+      decipher.setAuthTag(content.subarray(-16))
+      const plain = Buffer.concat([decipher.update(content.subarray(0, -16)), decipher.final()])
+      return JSON.parse(plain.subarray(0, plain.lastIndexOf(2)).toString())
+    }
+    assert.equal(read(received[0]).title, 'Sortir les poubelles')
+
+    // Ajout depuis Claude : la personne connectée est prévenue, elle seule ; rien si l'ajout est refusé.
+    const alix = (await db.pool.query(`select id from auth.users where email = 'alix@example.com'`)).rows[0].id
+    const dictate = async (items) => {
+      received.length = 0
+      const response = await fetch(`${backend.url}/functions/v1/claude`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', Authorization: `Bearer ${token(alix, { client_id: 'client-claude' })}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ajouter', arguments: { items } } }),
+      })
+      await response.text()
+      await phone.page.waitForTimeout(700)
+      return received.map((r) => [r.url, read(r)])
+    }
+    assert.deepEqual(await dictate([{ kind: 'event', title: 'Opticien', date: '2099-01-05', time: '14:30' }]),
+      [['/Alix', { title: 'Ajouté depuis Claude', body: 'Opticien, lundi 5 janvier à 14:30', url: '#/agenda' }]])
+    assert.deepEqual(await dictate([{ kind: 'shopping', title: 'Riz' }, { kind: 'task', title: 'Trier' }]),
+      [['/Alix', { title: '2 ajouts depuis Claude', body: 'Riz, Trier', url: '#/' }]])
+    assert.deepEqual(await dictate([{ kind: 'task', title: 'Rien', person: 'Zoé' }]), [])
 
     // Appareil disparu : son abonnement est oublié.
     pushStatus = 410

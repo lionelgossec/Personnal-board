@@ -35,3 +35,4 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-28 | Maison : une seule sorte de fiche pour les cinq rubriques | Rapide à remplir au téléphone | L'état ne concerne que les travaux, la garantie que les équipements |
 | 2026-12-28 | « C'est fait » compte la prochaine échéance à partir du jour même, pas de la date prévue | Un filtre nettoyé en retard repart pour une durée entière | L'annulation reste possible 10 minutes |
 | 2026-12-28 | Une échéance de la maison s'affiche aussi dans les tâches le jour venu, et passe par les mêmes rappels | Un seul endroit à regarder | La fonction `push` n'a pas changé ; rappel à 8 h |
+| 2026-12-28 | Un ajout depuis Claude envoie une notification à la personne connectée, sur ses appareils | Savoir que c'est bien arrivé sans ouvrir l'application | Envoyée après la réponse à Claude : un échec n'annule pas l'ajout |

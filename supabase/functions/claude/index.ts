@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from "npm:@modelcontextprotocol/server@2.6.0";
 import { z } from "npm:zod@4.6.7";
-import { admin } from "../_shared/server.ts";
+import { dropGone, send, vapidKeys } from "../_shared/push.ts";
+import { admin, must } from "../_shared/server.ts";
 
 // Connecteur pour Claude (protocole MCP). Il sait ajouter, jamais lire : aucun outil ne rend
 // une donnée du foyer, et le jeton de Claude n'ouvre rien dans la base (voir la migration).
@@ -47,6 +48,44 @@ const items = z.array(z.discriminatedUnion("kind", [
 
 const answer = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
 
+type Item = z.infer<typeof items>[number];
+const pages = { event: "#/agenda", task: "#/taches", shopping: "#/courses", recipe: "#/repas" };
+
+function when(item: Item) {
+  if (!("date" in item) || !item.date) return "";
+  const date = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(item.date));
+  return `, ${date}${"time" in item && item.time ? ` à ${item.time}` : ""}`;
+}
+
+/** Prévient la personne, sur ses propres appareils, de ce que Claude vient d'ajouter pour elle. */
+async function notify(user: string, added: Item[]) {
+  const [member] = await must(admin.from("members").select("id").eq("user_id", user)) ?? [];
+  if (!member) return;
+  const devices = await must(
+    admin.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("member_id", member.id),
+  );
+  if (!devices?.length) return;
+  const kinds = new Set(added.map((i) => i.kind));
+  const names = added.slice(0, 5).map((i) => i.title).join(", ");
+  const message = {
+    title: added.length === 1 ? "Ajouté depuis Claude" : `${added.length} ajouts depuis Claude`,
+    body: added.length === 1 ? added[0].title + when(added[0]) : names + (added.length > 5 ? "…" : ""),
+    url: kinds.size === 1 ? pages[added[0].kind] : "#/",
+  };
+  const keys = await vapidKeys();
+  await dropGone(await Promise.all(
+    devices.map(async (d) => ({ id: d.id, outcome: await send(d, message, keys) })),
+  ));
+}
+
+/** Après la réponse à Claude : une notification lente ou en échec ne change rien à l'ajout. */
+function afterwards(job: Promise<void>) {
+  const { EdgeRuntime } = globalThis as { EdgeRuntime?: { waitUntil(job: Promise<void>): void } };
+  const safe = job.catch((error) => console.error("Notification non envoyée", error));
+  EdgeRuntime?.waitUntil(safe);
+}
+
 const handler = (user: string) =>
   createMcpHandler(() => {
     const server = new McpServer({ name: "mon-assistant", title: "Mon Assistant", version: "1.0.0" });
@@ -66,7 +105,10 @@ const handler = (user: string) =>
         person: user,
         items: items.map((i) => i.kind === "recipe" ? { ...i, ingredients: i.ingredients.join("\n") } : i),
       });
-      if (!error) return answer(data === 1 ? "C'est ajouté." : `${data} éléments ajoutés.`);
+      if (!error) {
+        afterwards(notify(user, items));
+        return answer(data === 1 ? "C'est ajouté." : `${data} éléments ajoutés.`);
+      }
       // 22023 : refus prévu, dont le texte aide à corriger. Le reste ne sort pas du serveur.
       if (error.code === "22023") {
         return answer(`${error.message}. Rien n'a été ajouté.`, true);
