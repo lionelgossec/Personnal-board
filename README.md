@@ -9,6 +9,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 - Afficher sur un seul écran les tâches, les courses, les rendez-vous et le repas du soir.
 - Partager les listes et les tâches entre plusieurs appareils.
 - Suivre ce qui revient à la maison (entretien, piscine, jardin, travaux, équipements) et la météo.
+- Tenir un espace de travail privé, avec alertes avant chaque date à tenir.
 - Garder la liste de courses lisible sans réseau.
 - Ajouter un élément à la voix : l'assistant propose, l'utilisateur valide.
 
@@ -19,6 +20,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 | 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En service |
 | 2 | Agenda simple, repas et recettes, assistant vocal | En service, dictée depuis Claude en essai |
 | 3 | Météo et maison | En service |
+| Travail | Espace de travail privé : rendez-vous, concentration, documents à rendre, réponses, alertes | En service |
 | 4 | Espaces personnels, Google Agenda | À venir |
 | 5 | Idées de repas et de menus par IA | À venir |
 
@@ -60,4 +62,4 @@ L'accès aux données est contrôlé par la base elle-même, pas seulement par l
 
 L'assistant vocal n'envoie à OpenAI que l'enregistrement dicté et la date du jour, jamais les données du foyer. Pour écrire une recette, seuls partent les noms des repas choisis et le nombre de personnes. Il propose, la personne valide. Il s'arrête à 5 $ par mois.
 
-Le connecteur pour Claude (`supabase/functions/claude/`) ajoute des rendez-vous, des tâches, des courses et des recettes. Il ne peut rien lire, et chacun l'autorise puis le retire depuis l'application.
+Le connecteur pour Claude (`supabase/functions/claude/`) ajoute des rendez-vous, des tâches, des courses, des recettes et des éléments de travail. Il ne peut rien lire, et chacun l'autorise puis le retire depuis l'application.

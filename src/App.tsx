@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { authorizationId } from './lib/claude'
 import { syncPush } from './lib/push'
 import { dueHouse } from './lib/house'
@@ -14,6 +14,7 @@ import { Cooking, cookingOver } from './pages/Cooking'
 import { Settings } from './pages/Settings'
 import { TaskLists } from './pages/Tasks'
 import { Weather } from './pages/Weather'
+import { Work } from './pages/Work'
 import { Icon } from './ui/Icon'
 import { Menu, type Tab } from './ui/Menu'
 import { ShoppingList } from './ui/Shopping'
@@ -27,6 +28,7 @@ const pages: Tab[] = [
   { path: 'repas', name: 'Repas', icon: 'meal' },
   { path: 'maison', name: 'Maison', icon: 'wrench' },
 ]
+const workTab: Tab = { path: 'travail', name: 'Travail', icon: 'briefcase' }
 
 function useHash() {
   return useSyncExternalStore(
@@ -78,6 +80,8 @@ function Shell() {
   const heading = useRef<HTMLHeadingElement>(null)
   const now = useMinute()
   const kiosk = me.role === 'kiosk'
+  // L'espace de travail n'existe que pour le responsable du foyer ; la base le garantit de son côté.
+  const tabs = me.role === 'owner' ? [...pages, workTab] : pages
   const today = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   const date = today[0].toUpperCase() + today.slice(1)
 
@@ -94,7 +98,7 @@ function Shell() {
     title: recipes.find((r) => r.id === cooking)?.name ?? 'Recette',
     over: cookingOver(cooking, meals),
     body: <Cooking key={cooking} id={cooking} />,
-  } : {
+  } : ({
     agenda: { title: 'Agenda', over: date, body: <Agenda /> },
     repas: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals tab="Semaine" /> },
     recettes: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals tab="Recettes" /> },
@@ -103,8 +107,9 @@ function Shell() {
     taches: { title: 'Tâches', over: 'Pour l’un, pour l’autre ou pour vous deux', body: <TaskLists /> },
     meteo: { title: 'Météo', over: date, body: <Weather /> },
     maison: { title: 'Maison', over: houseOver(dueHouse(homeItems).length), body: <House /> },
+    ...(me.role === 'owner' && { travail: { title: 'Travail', over: 'Visible par toi seul', body: <Work /> } }),
     reglages: { title: 'Réglages', over: 'Mon Assistant', body: <Settings /> },
-  }[path] ?? {
+  } as Record<string, { title: string; over: string; body: ReactNode }>)[path] ?? {
     title: kiosk ? date : `Bonjour ${me.display_name}`,
     over: kiosk ? me.display_name : date,
     body: roomy ? <WideHome /> : <PhoneHome />,
@@ -113,7 +118,7 @@ function Shell() {
   const back = !!cooking || path === 'reglages' || path === 'meteo' || (kiosk && wide && path !== '')
   // L'onglet allumé : la météo se lit depuis l'accueil, les recettes et l'historique depuis les repas.
   const tab = path === 'meteo' ? '' : cooking || path === 'recettes' || path === 'historique' ? 'repas' : path
-  const place = pages.find((p) => p.path === path)?.name ?? { recettes: 'Recettes', historique: 'Historique des repas' }[path] ?? page.title
+  const place = tabs.find((p) => p.path === path)?.name ?? { recettes: 'Recettes', historique: 'Historique des repas' }[path] ?? page.title
 
   useEffect(() => {
     document.title = path ? `${place} · Mon Assistant` : 'Mon Assistant'
@@ -144,7 +149,7 @@ function Shell() {
         )}
         {page.body}
       </main>
-      <Menu tabs={pages} current={tab} />
+      <Menu tabs={tabs} current={tab} />
     </div>
   )
 }

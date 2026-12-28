@@ -4,10 +4,23 @@ import { firstOfNextMonth } from '../lib/calendar'
 import { understand } from '../lib/dictation'
 import { useHome } from '../lib/store'
 import { EventSheet } from './Events'
+import { WorkForm } from './Work'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 
 const LIMIT = 45_000
+
+/** Dans l'onglet Travail : ce qui est dicté y reste. */
+export function WorkVoiceButton() {
+  const { online } = useHome()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button className="soft talk" disabled={!online} onClick={() => setOpen(true)}><Icon name="mic" /> Parler</button>
+      {open && <VoiceSheet work onClose={() => setOpen(false)} />}
+    </>
+  )
+}
 
 export function VoiceButton() {
   const { online } = useHome()
@@ -35,8 +48,8 @@ function micProblem(error: unknown) {
   return 'Le micro ne démarre pas. Ferme les autres applications qui l’utilisent, puis réessaie.'
 }
 
-function VoiceSheet({ onClose }: { onClose: () => void }) {
-  const { me, members, addEvent, addTask, addItems, say } = useHome()
+function VoiceSheet({ work = false, onClose }: { work?: boolean; onClose: () => void }) {
+  const { me, members, addEvent, addTask, addItems, addWork, say } = useHome()
   const [step, setStep] = useState<Step>({ name: 'listening' })
   const [ready, setReady] = useState(false)
   const [proposals, setProposals] = useState<Proposal[]>([])
@@ -77,7 +90,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
       if (mine !== attempt.current) return
       setStep({ name: 'thinking' })
       try {
-        const answer = await understand(new Blob(chunks, { type: rec.mimeType }), me, members)
+        const answer = await understand(new Blob(chunks, { type: rec.mimeType }), me, members, work)
         if (mine !== attempt.current) return
         if (answer.full) setStep({ name: 'full' })
         else if (!answer.proposals.length) {
@@ -105,7 +118,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
     setSaving(true)
     const failed: Proposal[] = []
     for (const p of proposals) {
-      const saved = p.kind === 'event' ? await addEvent(p.event) : p.kind === 'task' ? await addTask(p.task) : await addItems(p.items)
+      const saved = p.kind === 'work' ? await addWork(p.work) : p.kind === 'event' ? await addEvent(p.event) : p.kind === 'task' ? await addTask(p.task) : await addItems(p.items)
       if (!saved) failed.push(p)
     }
     setSaving(false)
@@ -132,7 +145,8 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
       {step.name === 'listening' && (
         <>
           <p><b>Ne dicte pas d’information de santé : ta voix est traitée par OpenAI.</b></p>
-          <p className="hint">Par exemple « Coiffeur jeudi à 17 heures, et ajoute du lait ».</p>
+          {work && <p><b>Évite aussi ce qui est confidentiel pour ton entreprise.</b></p>}
+          <p className="hint">Par exemple {work ? '« Rapport à rendre vendredi, préviens-moi la veille »' : '« Coiffeur jeudi à 17 heures, et ajoute du lait »'}.</p>
           <button className="primary big talk" disabled={!ready} onClick={() => recorder.current?.stop()}>
             <Icon name="mic" /> J’ai fini
           </button>
@@ -152,7 +166,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
                 <strong>{text.title}</strong>
                 <span className="muted">{text.info}</span>
                 <div>
-                  {p.kind === 'event' && <button className="quiet" onClick={() => setFixing(i)}>Corriger</button>}
+                  {(p.kind === 'event' || p.kind === 'work') && <button className="quiet" onClick={() => setFixing(i)}>Corriger</button>}
                   <button className="quiet" onClick={() => remove(i)}>Retirer</button>
                 </div>
               </div>
@@ -165,6 +179,10 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
         <button className="soft" disabled={saving} onClick={listen}>Redire</button>
       )}
       <button className="quiet" onClick={onClose}>{step.name === 'full' ? 'Fermer' : 'Annuler'}</button>
+      {fixed?.kind === 'work' && (
+        <WorkForm start={fixed.work} onClose={() => setFixing(null)}
+          onSave={(next) => setProposals(proposals.map((p, i) => (i === fixing ? { kind: 'work', work: next } : p)))} />
+      )}
       {fixed?.kind === 'event' && (
         <EventSheet event={fixed.event} onClose={() => setFixing(null)}
           onSave={(event) => setProposals(proposals.map((p, i) => (i === fixing ? { kind: 'event', event } : p)))} />

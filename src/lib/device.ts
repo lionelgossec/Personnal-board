@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** Ce que l'appareil retient, effacé à la déconnexion. Un stockage refusé n'empêche rien. */
 const PREFIX = 'mon-assistant-'
@@ -32,4 +32,32 @@ export function useReserved(name: string, ready: boolean, first: number) {
     if (ready && height && remembered(`hauteur-${name}`) !== height) remember(`hauteur-${name}`, height)
   })
   return { ref, style: ready ? undefined : { minHeight: Number(remembered(`hauteur-${name}`)) || first } }
+}
+
+/** Garde l'écran allumé tant que l'écran qui l'appelle est ouvert. Le navigateur l'annule quand on change d'application. */
+export function useAwake() {
+  const [awake, setAwake] = useState(false)
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined
+    let left = false
+    async function ask() {
+      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return
+      try {
+        const next = await navigator.wakeLock.request('screen')
+        if (left) return void next.release()
+        lock = next
+        setAwake(true)
+      } catch {
+        setAwake(false) // Refusé, par exemple batterie faible : l'écran suit son réglage habituel.
+      }
+    }
+    void ask()
+    document.addEventListener('visibilitychange', ask)
+    return () => {
+      left = true
+      document.removeEventListener('visibilitychange', ask)
+      void lock?.release()
+    }
+  }, [])
+  return awake
 }

@@ -8,6 +8,7 @@ export function ClaudeConsent({ id }: { id: string }) {
   const [state, setState] = useState<'loading' | 'asking' | 'leaving'>('loading')
   const [error, setError] = useState('')
   const kiosk = me.role === 'kiosk'
+  const what = me.role === 'owner' ? 'des rendez-vous, des tâches, des courses et des éléments de travail' : 'des rendez-vous, des tâches et des courses'
 
   useEffect(() => {
     if (kiosk) return
@@ -28,7 +29,7 @@ export function ClaudeConsent({ id }: { id: string }) {
           : state !== 'asking' ? <p className="empty">{state === 'loading' ? 'Chargement…' : 'Retour vers Claude…'}</p>
           : (
             <>
-              <p><b>Claude pourra ajouter</b> des rendez-vous, des tâches et des courses au nom de {me.display_name}.</p>
+              <p><b>Claude pourra ajouter</b> {what} au nom de {me.display_name}.</p>
               <p>Il ne pourra ni lire, ni modifier, ni supprimer ce qui est dans Mon Assistant.</p>
               <button className="primary big" onClick={() => answer(true)}>Autoriser</button>
               <button className="quiet" onClick={() => answer(false)}>Refuser</button>

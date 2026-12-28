@@ -2,7 +2,8 @@ import { longDay } from './calendar'
 import { itemKey } from './meals'
 import type { NewEvent, NewItem, TaskPatch } from './store'
 import { dayLabel } from './tasks'
-import type { Member } from './types'
+import type { Member, WorkItem } from './types'
+import { alertDays, blankWork, duration, isDeadline, workName, type WorkFields } from './work'
 
 export type Heard = {
   kind: 'event' | 'shopping' | 'task'
@@ -14,7 +15,11 @@ export type Heard = {
   person: string
 }
 
+/** Dicté depuis l'onglet Travail. */
+export type HeardWork = Pick<WorkItem, 'kind' | 'title' | 'end_time' | 'minutes' | 'place' | 'alert_days' | 'waiting'> & { date: string | null; time: string | null }
+
 export type Proposal =
+  | { kind: 'work'; work: WorkFields }
   | { kind: 'shopping'; items: NewItem[] }
   | { kind: 'event'; event: NewEvent }
   | { kind: 'task'; task: TaskPatch & { title: string } }
@@ -51,9 +56,25 @@ export function toProposals(heard: Heard[], me: Member, members: Member[]): Prop
   return items.length ? [...proposals, { kind: 'shopping', items }] : proposals
 }
 
+export const toWork = (heard: HeardWork[]): Proposal[] =>
+  heard.map(({ date, time, ...rest }) => ({ kind: 'work', work: { ...blankWork, ...rest, due_on: date, start_time: time } }))
+
 export function describe(proposal: Proposal, members: Member[]) {
   const forWhom = (id: string | null | undefined) =>
     `pour ${members.find((m) => m.id === id)?.display_name ?? 'vous deux'}`
+  if (proposal.kind === 'work') {
+    const { work } = proposal
+    const alerts = alertDays.filter(([n]) => work.alert_days.includes(n)).map(([, name]) => name.toLowerCase())
+    return {
+      kind: work.kind === 'answer' ? (work.waiting ? 'Réponse attendue' : 'Réponse à donner') : workName[work.kind],
+      title: work.title,
+      info: [
+        work.due_on ? longDay(work.due_on) + (work.start_time ? ` à ${work.start_time}` : '') : 'Sans date',
+        work.end_time && `jusqu’à ${work.end_time}`, work.kind === 'focus' && duration(work.minutes), work.place,
+        isDeadline(work) && alerts.length > 0 && `alertes : ${alerts.join(', ')}`,
+      ].filter(Boolean).join(', '),
+    }
+  }
   if (proposal.kind === 'shopping') {
     const n = proposal.items.length
     return {
