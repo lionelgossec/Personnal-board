@@ -3,11 +3,12 @@ import { addDays, longDay, today } from '../lib/calendar'
 import { remember, remembered } from '../lib/device'
 import { useHome } from '../lib/store'
 import type { WorkItem } from '../lib/types'
-import { blankWork, inText, sortWork, suggest } from '../lib/work'
+import { blankWork, inText, sortWork, suggest, type WorkFields } from '../lib/work'
+import { Dock } from '../ui/Dock'
 import { FocusSheet, FocusTile, useFocus } from '../ui/Focus'
 import { Icon } from '../ui/Icon'
-import { WorkVoiceButton } from '../ui/Voice'
-import { WorkForm, WorkRow } from '../ui/Work'
+import { WorkBar } from '../ui/Voice'
+import { TileHead, WorkForm, WorkRow } from '../ui/Work'
 
 /** Une proposition à la fois. Un refus est retenu sur l'appareil. */
 function Suggestion() {
@@ -55,12 +56,12 @@ function Suggestion() {
 }
 
 /** Les premières lignes, puis le reste à la demande. */
-function Tile({ title, items, limit, empty, onOpen }: { title: string; items: WorkItem[]; limit: number; empty: string; onOpen: (id: string) => void }) {
+function Tile({ title, label, items, limit, empty, onOpen, onAdd }: { title: string; label: string; onAdd: () => void; items: WorkItem[]; limit: number; empty: string; onOpen: (id: string) => void }) {
   const [all, setAll] = useState(false)
   const shown = all ? items : items.slice(0, limit)
   return (
     <section className="card">
-      <h2>{title}</h2>
+      <TileHead title={title} label={label} onAdd={onAdd} />
       {items.length === 0 && <p className="empty">{empty}</p>}
       {shown.length > 0 && <ul className="rows">{shown.map((i) => <WorkRow key={i.id} item={i} onOpen={() => onOpen(i.id)} />)}</ul>}
       {items.length > limit && <button className="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Voir moins' : `Voir les ${items.length} éléments`}</button>}
@@ -72,7 +73,7 @@ export function Work() {
   const { workItems, loaded, online } = useHome()
   const timer = useFocus()
   const [openId, setOpenId] = useState<string | null>(null)
-  const [panel, setPanel] = useState<'add' | 'focus' | null>(null)
+  const [panel, setPanel] = useState<WorkFields | 'focus' | null>(null)
   if (!loaded) return <p className="empty">{online ? 'Chargement…' : 'Ton travail reviendra avec le réseau.'}</p>
   const now = new Date().toTimeString().slice(0, 5)
   const { focus, meetings, todo, over } = sortWork(workItems, today(), now)
@@ -80,15 +81,12 @@ export function Work() {
   const close = () => setPanel(null)
   return (
     <>
-      <div className="pair even">
-        <button className="primary big" disabled={!online} onClick={() => setPanel('add')}>Ajouter</button>
-        <WorkVoiceButton />
-      </div>
-      <FocusTile focus={timer} onOpen={() => setPanel('focus')}>
+      <Dock><WorkBar onAdd={(title) => setPanel({ ...blankWork, title })} /></Dock>
+      <FocusTile focus={timer} onOpen={() => setPanel('focus')} onAdd={() => setPanel({ ...blankWork, kind: 'focus', due_on: today(), start_time: '09:00' })}>
         {focus.length > 0 && <ul className="rows" aria-label="Concentrations prévues">{focus.slice(0, 3).map((i) => <WorkRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>}
       </FocusTile>
-      <Tile title="Prochaines réunions" items={meetings} limit={3} empty="Aucune réunion prévue." onOpen={setOpenId} />
-      <Tile title="Tâches et rendus" items={todo} limit={6} empty="Rien à faire ni à rendre." onOpen={setOpenId} />
+      <Tile title="Prochaines réunions" label="Ajouter une réunion" onAdd={() => setPanel({ ...blankWork, kind: 'meeting' })} items={meetings} limit={3} empty="Aucune réunion prévue." onOpen={setOpenId} />
+      <Tile title="Tâches et rendus" label="Ajouter une tâche ou un rendu" onAdd={() => setPanel(blankWork)} items={todo} limit={6} empty="Rien à faire ni à rendre." onOpen={setOpenId} />
       <Suggestion />
       {over.length > 0 && (
         <details>
@@ -102,7 +100,7 @@ export function Work() {
         timer.start(open.minutes * 60_000, open.id)
         setPanel('focus')
       }} />}
-      {panel === 'add' && <WorkForm start={blankWork} onClose={close} />}
+      {panel && panel !== 'focus' && <WorkForm start={panel} onClose={close} />}
       {panel === 'focus' && <FocusSheet focus={timer} onClose={close} />}
     </>
   )

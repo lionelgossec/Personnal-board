@@ -56,8 +56,7 @@
 :root:has(.toast-area > .toast) { --message: 68px; }
 @media (min-width: 900px) { :root { --bar: 0px; } }
 @media (max-width: 699px) {
-  :root:has(.dock) { --dock: 68px; }
-  :root:has(.dock .fresh) { --dock: 172px; }
+  :root:has(.dock) { --dock: var(--dock-height, 72px); }
 }
 
 * { box-sizing: border-box; }
@@ -269,11 +268,9 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .proposal > div { display: flex; gap: 8px; margin: 4px 0 -8px -8px; }
 
 /* Accueil du téléphone : tout tient dans l'écran (voir useFit). */
-.shell > main:has(> .fit) { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(var(--bar) + var(--message) + 10px); }
+.shell > main:has(> .fit) { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(var(--bar) + var(--dock) + var(--message) + 10px); }
 .fit, .below { display: grid; gap: 10px; }
 .fit > *, .below > * { min-width: 0; }
-.fit .voice { padding: 10px 14px; border-radius: 22px; }
-.fit .voice .mic { width: 44px; height: 44px; }
 .fit .card { gap: 6px; padding: 10px 16px; }
 .fit .rows li[hidden] { display: none; }
 .fit .rows li:nth-child(1 of :not([hidden])) { border-top: 0; }
@@ -332,6 +329,7 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .house .who { max-width: none; }
 
 /* Travail */
+.plus { margin: -6px -8px -6px 0; border-radius: 50%; background: var(--sage); color: var(--green); }
 .focus-tile { background: var(--sky); border-color: var(--sky); }
 .focus-tile .rows li { border-color: var(--line); }
 .lengths { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -413,6 +411,10 @@ textarea { padding-block: 12px; resize: vertical; }
 input[type='file'] { padding: 12px 14px; }
 input:disabled, select:disabled { opacity: 0.55; }
 .add { display: flex; gap: 8px; }
+.bar { position: relative; }
+.bar input { min-height: 56px; padding: 0 124px 0 20px; border-radius: 28px; }
+.bar button { position: absolute; inset: 6px 6px 6px auto; height: 44px; min-height: 0; border-radius: 22px; }
+.bar .mic { background: var(--butter); color: var(--ink); }
 .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .pair.even { grid-template-columns: 1fr 1fr; }
 .switch { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
@@ -457,6 +459,8 @@ input.code { text-transform: uppercase; }
 .fresh .chips { grid-column: 1 / -1; }
 @media (max-width: 699px) {
   .dock { position: fixed; z-index: 2; inset: auto 0 var(--bar); padding: 10px 18px; background: var(--paper); border-top: 1px solid var(--line); }
+  .dock .voice { padding: 8px 14px; border-radius: 22px; }
+  .dock .voice .mic { width: 44px; height: 44px; }
   .dock .fresh .chips { flex-wrap: nowrap; margin: 0 -18px; padding: 0 18px 2px; overflow-x: auto; }
   .dock .fresh .chips button { flex-shrink: 0; }
 }

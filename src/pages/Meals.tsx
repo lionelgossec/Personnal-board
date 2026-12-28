@@ -5,6 +5,7 @@ import { needsNothing, type Draft } from '../lib/recipes'
 import { replaceHash } from '../lib/nav'
 import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
+import { Dock } from '../ui/Dock'
 import { Icon } from '../ui/Icon'
 import { byName, MealSheet, NeedsSheet, RecipeSheet } from '../ui/Meals'
 import { AskSheet, DraftsSheet, InnerSheet } from '../ui/Recipes'
@@ -91,7 +92,7 @@ export function MealWeek({ compact }: { compact?: boolean }) {
       </ul>
       {!compact && ahead.length > 0 && (
         <>
-          <button className="primary big" disabled={!online || !eveningsOn(ahead).length} onClick={prepare}>Préparer les courses</button>
+          <Dock><button className="primary big" disabled={!online || !eveningsOn(ahead).length} onClick={prepare}>Préparer les courses</button></Dock>
           {!eveningsOn(ahead).length && <p className="hint">Note d’abord un repas pour un soir à venir.</p>}
         </>
       )}
@@ -166,7 +167,7 @@ function RecipeBook() {
           })}
         </ul>
       ) : <p className="empty">Aucune recette pour l’instant.</p>}
-      {canEdit && <button className="primary big" onClick={() => setAdding(true)}>Ajouter une recette</button>}
+      {canEdit && <Dock><button className="primary big" onClick={() => setAdding(true)}>Ajouter une recette</button></Dock>}
       {adding && <RecipeSheet recipe={null} onClose={() => setAdding(false)} />}
     </>
   )

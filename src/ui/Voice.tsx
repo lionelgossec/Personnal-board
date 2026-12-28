@@ -10,13 +10,26 @@ import { Sheet } from './Sheet'
 
 const LIMIT = 45_000
 
-/** Dans l'onglet Travail : ce qui est dicté y reste. */
-export function WorkVoiceButton() {
+/** Dans l'onglet Travail, une seule barre : écrire puis compléter dans la fiche, ou parler. Ce qui est dicté y reste. */
+export function WorkBar({ onAdd }: { onAdd: (title: string) => void }) {
   const { online } = useHome()
+  const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
+  const title = text.trim()
   return (
     <>
-      <button className="soft talk" disabled={!online} onClick={() => setOpen(true)}><Icon name="mic" /> Parler</button>
+      <form className="bar" onSubmit={(e) => {
+        e.preventDefault()
+        if (!title) return
+        setText('')
+        onAdd(title)
+      }}>
+        <input aria-label="Ajouter au travail" placeholder="Écris ou parle" value={text} maxLength={120} autoComplete="off"
+          enterKeyHint="next" disabled={!online} onChange={(e) => setText(e.target.value)} />
+        {title
+          ? <button key="add" className="primary" disabled={!online}>Ajouter</button>
+          : <button key="talk" type="button" className="icon mic" aria-label="Parler" disabled={!online} onClick={() => setOpen(true)}><Icon name="mic" /></button>}
+      </form>
       {open && <VoiceSheet work onClose={() => setOpen(false)} />}
     </>
   )

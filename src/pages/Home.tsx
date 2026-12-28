@@ -8,6 +8,7 @@ import { useHome } from '../lib/store'
 import { isOverdue, openTasks } from '../lib/tasks'
 import type { Event, HomeItem, Task } from '../lib/types'
 import { nextToday } from '../lib/work'
+import { Dock } from '../ui/Dock'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { ReminderCard } from '../ui/Reminders'
 import { ShoppingList } from '../ui/Shopping'
@@ -50,7 +51,7 @@ function TodayCard() {
 type Todo = { late: boolean; house: HomeItem } | { late: boolean; task: Task }
 
 /**
- * Tient l'accueil du téléphone dans l'écran : retire des lignes tant que le bas passe sous le menu.
+ * Tient l'accueil du téléphone dans l'écran : retire des lignes tant que le bas passe sous le bouton pour parler, fixé au-dessus du menu.
  * La liste la plus longue cède d'abord, à égalité les tâches ; chacune garde une ligne, et « Tout voir (n) » dit le total.
  * Aux rendez-vous, ceux qui sont passés partent en premier.
  */
@@ -58,7 +59,7 @@ function useFit() {
   const page = useRef<HTMLDivElement>(null)
   const below = useRef<HTMLDivElement>(null)
   const fit = useRef(() => {
-    const menu = document.querySelector('nav')
+    const menu = document.querySelector('.dock') ?? document.querySelector('nav')
     // Un panneau peut être ouvert depuis une ligne : ne pas la retirer sous lui.
     if (!page.current || !below.current || !menu || document.querySelector('dialog[open]')) return
     const [events, tasks] = ['.today', '.todo'].map((list) => [...page.current!.querySelectorAll<HTMLElement>(`${list} .rows > li`)])
@@ -113,7 +114,6 @@ export function PhoneHome() {
   const opened = tasks.find((t) => t.id === openId)
   return (
     <div className="fit" ref={page}>
-      <VoiceButton />
       <TodayCard />
       <section className="card todo" {...reserved}>
         <header className="card-head">
@@ -150,6 +150,7 @@ export function PhoneHome() {
         </div>
       </div>
       {opened && <TaskSheet key={opened.id} task={opened} onClose={() => setOpenId(null)} />}
+      <Dock><VoiceButton /></Dock>
     </div>
   )
 }

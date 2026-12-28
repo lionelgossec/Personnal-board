@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Dock } from './Dock'
 
 /** Sur téléphone, `docked` le garde au-dessus du menu, à portée de pouce. `children` : la suite de l'ajout. */
 export function AddForm({ label, onAdd, disabled, docked, children }: {
@@ -9,8 +10,9 @@ export function AddForm({ label, onAdd, disabled, docked, children }: {
   children?: ReactNode
 }) {
   const [text, setText] = useState('')
+  const Box = docked ? Dock : 'div'
   return (
-    <div className={docked ? 'adding dock' : 'adding'}>
+    <Box className="adding">
       {children}
       <form className="add" onSubmit={async (e) => {
         e.preventDefault()
@@ -24,6 +26,6 @@ export function AddForm({ label, onAdd, disabled, docked, children }: {
           enterKeyHint="done" disabled={disabled} onChange={(e) => setText(e.target.value)} />
         <button className="primary" disabled={disabled}>Ajouter</button>
       </form>
-    </div>
+    </Box>
   )
 }

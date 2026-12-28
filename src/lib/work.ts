@@ -11,7 +11,13 @@ export const workName = Object.fromEntries(workKinds) as Record<WorkKind, string
 
 export const alerts: [WorkItem['alert'], string][] = [['none', 'Aucune'], ['quarter', '15 min avant'], ['hour', '1 h avant'], ['eve', 'La veille']]
 export const alertDays: [number, string][] = [[7, '1 semaine avant'], [3, '3 jours avant'], [1, 'La veille'], [0, 'Le matin même']]
-export const durations = [25, 45, 90, 120]
+/** De quart d'heure en quart d'heure, jusqu'à 2 h. */
+export const durations = [15, 30, 45, 60, 75, 90, 105, 120]
+/** Ce que le volet d'Android propose pour « Ne pas déranger » : le quart d'heure jusqu'à 1 h, puis l'heure. Arrondi au-dessus. */
+export const quietMinutes = (left: number) => {
+  const step = left <= 60 ? 15 : 60
+  return Math.max(1, Math.ceil(left / step)) * step
+}
 
 export const blankWork: WorkFields = {
   kind: 'task', title: '', due_on: null, start_time: null, end_time: null, place: '', alert: 'quarter',
