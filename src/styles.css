@@ -332,6 +332,10 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .house .who { max-width: none; }
 
 /* Travail */
+.focus-tile { background: var(--sky); border-color: var(--sky); }
+.focus-tile .rows li { border-color: var(--line); }
+.lengths { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lengths button { min-height: 60px; padding: 0 4px; font-size: 1.0625rem; }
 a.row { color: inherit; font-weight: 400; text-decoration: none; }
 .who.task { background: var(--line); }
 .who.reminder { background: var(--butter); }
