@@ -80,3 +80,6 @@ export const doneTasks = (tasks: Task[]) =>
 export function assigneeName(task: Pick<Task, 'assignee_id'>, members: Member[]) {
   return members.find((m) => m.id === task.assignee_id)?.display_name ?? 'Nous deux'
 }
+
+/** À qui revient ce qu'on ajoute sans rien préciser : à soi. L'accès Foyer n'est personne, donc « Nous deux ». */
+export const selfId = (me: Member) => (me.role === 'kiosk' ? null : me.id)

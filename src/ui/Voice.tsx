@@ -4,6 +4,7 @@ import { firstOfNextMonth } from '../lib/calendar'
 import { understand } from '../lib/dictation'
 import { useHome } from '../lib/store'
 import { EventSheet } from './Events'
+import { Line } from './Field'
 import { WorkForm } from './Work'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
@@ -24,8 +25,8 @@ export function WorkBar({ onAdd }: { onAdd: (title: string) => void }) {
         setText('')
         onAdd(title)
       }}>
-        <input aria-label="Ajouter au travail" placeholder="Écris ou parle" value={text} maxLength={120} autoComplete="off"
-          enterKeyHint="next" disabled={!online} onChange={(e) => setText(e.target.value)} />
+        <Line aria-label="Ajouter au travail" placeholder="Écris ou parle" value={text} maxLength={120} autoComplete="off"
+          enterKeyHint="next" disabled={!online} onValue={setText} />
         {title
           ? <button key="add" className="primary" disabled={!online}>Ajouter</button>
           : <button key="talk" type="button" className="icon mic" aria-label="Parler" disabled={!online} onClick={() => setOpen(true)}><Icon name="mic" /></button>}

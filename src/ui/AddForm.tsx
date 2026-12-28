@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Dock } from './Dock'
+import { Line } from './Field'
 
 /** Sur téléphone, `docked` le garde au-dessus du menu, à portée de pouce. `children` : la suite de l'ajout. */
 export function AddForm({ label, onAdd, disabled, docked, children }: {
@@ -22,8 +23,8 @@ export function AddForm({ label, onAdd, disabled, docked, children }: {
         // Échec : on rend le texte plutôt que de le faire retaper.
         if (!(await onAdd(value))) setText((typed) => typed || value)
       }}>
-        <input aria-label={label} placeholder={label} value={text} maxLength={120} autoComplete="off"
-          enterKeyHint="done" disabled={disabled} onChange={(e) => setText(e.target.value)} />
+        <Line aria-label={label} placeholder={label} value={text} maxLength={120} autoComplete="off"
+          enterKeyHint="done" disabled={disabled} onValue={setText} />
         <button className="primary" disabled={disabled}>Ajouter</button>
       </form>
     </Box>

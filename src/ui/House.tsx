@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { canBeTask, categories, categoryName, dueText, houseInfo, isFinished, logsOf, longDate, progresses, rhythmName, rhythms } from '../lib/house'
 import { useHome, type HouseFields } from '../lib/store'
-import { assigneeName, dayLabel, localDay } from '../lib/tasks'
+import { assigneeName, dayLabel, localDay, selfId } from '../lib/tasks'
 import type { HomeCategory, HomeItem } from '../lib/types'
 import { previous } from '../lib/undo'
+import { Line, Lines } from './Field'
 import { PersonPicker } from './PersonPicker'
 import { ReminderHint } from './Reminders'
 import { Sheet } from './Sheet'
@@ -87,7 +88,7 @@ export function HouseSheet({ item, onClose }: { item: HomeItem; onClose: () => v
       </div>
       <form onSubmit={(e) => { e.preventDefault(); onClose(); void completeHouse(item, note.trim()) }}>
         <label>Ce qui a été fait (facultatif)
-          <input value={note} maxLength={300} autoComplete="off" placeholder={`Par exemple ${examples[item.category][1]}`} onChange={(e) => setNote(e.target.value)} />
+          <Line value={note} maxLength={300} autoComplete="off" placeholder={`Par exemple ${examples[item.category][1]}`} onValue={setNote} />
         </label>
         <button className="primary big" disabled={!online}>C’est fait aujourd’hui</button>
       </form>
@@ -106,10 +107,10 @@ export function HouseSheet({ item, onClose }: { item: HomeItem; onClose: () => v
 }
 
 export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeItem; category?: HomeCategory; onClose: () => void }) {
-  const { addHouse, patchHouse, houseToTask, homeLogs, online, say } = useHome()
+  const { me, addHouse, patchHouse, houseToTask, homeLogs, online, say } = useHome()
   const [form, setForm] = useState<HouseFields>({
     category: item?.category ?? category, title: item?.title ?? '', notes: item?.notes ?? '',
-    assignee_id: item?.assignee_id ?? null, due_on: item?.due_on ?? null, every_months: item?.every_months ?? null,
+    assignee_id: item ? item.assignee_id : selfId(me), due_on: item?.due_on ?? null, every_months: item?.every_months ?? null,
     progress: item?.progress ?? 'idea', warranty_until: item?.warranty_until ?? null,
   })
   const set = (change: Partial<HouseFields>) => setForm((f) => ({ ...f, ...change }))
@@ -137,7 +138,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
   return (
     <Sheet title={item ? 'Modifier la fiche' : 'Ajouter à la maison'} onClose={onClose} typing={!item}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <label>Nom<input value={form.title} maxLength={120} required pattern=".*\S.*" autoComplete="off" placeholder={`Par exemple ${examples[form.category][0]}`} onChange={(e) => set({ title: e.target.value })} /></label>
+        <label>Nom<Line value={form.title} maxLength={120} required autoComplete="off" placeholder={`Par exemple ${examples[form.category][0]}`} onValue={(title) => set({ title })} /></label>
         <Choice legend="Rubrique" options={categories} value={form.category} onChange={(c) => set({ category: c })} />
         {form.category === 'works' && <Choice legend="Où ça en est" options={progresses} value={form.progress} onChange={(progress) => set({ progress })} />}
         {form.category === 'equipment' && (
@@ -151,7 +152,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
           </>
         )}
         <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
-        <label>Notes (facultatif)<textarea rows={3} maxLength={2000} value={form.notes} placeholder="Modèle, artisan, produit utilisé…" onChange={(e) => set({ notes: e.target.value })} /></label>
+        <label>Notes (facultatif)<Lines rows={3} maxLength={2000} value={form.notes} placeholder="Modèle, artisan, produit utilisé…" onValue={(notes) => set({ notes })} /></label>
         <p className="hint">Visible par tout le foyer. N’écris ni mot de passe ni donnée bancaire.</p>
         <button className="primary big" disabled={!online}>Enregistrer</button>
         {item && canBeTask(item, homeLogs) && (
