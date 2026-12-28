@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { callFunction } from '../lib/api'
-import { longDay } from '../lib/calendar'
+import { firstOfNextMonth, longDay } from '../lib/calendar'
+import { remember, remembered } from '../lib/device'
 import {
   ASSISTANTS, askText, count, draftInfo, readRecipes, saveAssistant, savedAssistant,
   type Assistant, type Draft, type Planned,
@@ -25,10 +26,11 @@ function Choices<T extends string | number>({ legend, options, value, onChange }
   )
 }
 
-/** Par défaut, tout le foyer mange. */
+/** Le dernier nombre choisi sur cet appareil ; au début, tout le foyer mange. */
 function usePeople() {
   const { members } = useHome()
-  return useState(() => Math.min(Math.max(members.filter((m) => m.role !== 'kiosk').length, 1), 8))
+  const [people, setPeople] = useState(() => Number(remembered('convives')) || Math.min(Math.max(members.filter((m) => m.role !== 'kiosk').length, 1), 8))
+  return [people, (next: number) => { remember('convives', String(next)); setPeople(next) }] as const
 }
 const PEOPLE = [1, 2, 3, 4, 5, 6, 7, 8] as const
 
@@ -82,11 +84,17 @@ export function AskSheet({ evenings: asked, onDrafts, onInner, onShop, onClose }
     <Sheet title={evenings.length > 1 ? 'Recettes et courses avec ton IA' : 'La recette avec ton IA'} onClose={onClose}>
       {!sent ? (
         <>
-          <Choices legend="Mon IA" options={Object.keys(ASSISTANTS) as Assistant[]} value={ai} onChange={(v) => change(v, people)} />
-          <Choices legend="Pour combien de personnes ?" options={PEOPLE} value={people} onChange={(v) => change(ai, v)} />
-          <label>Texte à coller, modifiable<textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <p>Mon Assistant prépare la question. {ai === 'Autre' ? 'Tu la colles dans ton IA' : `Tu la colles dans ${ai}`}, qui écrit {waiting.length > 1 ? 'les recettes' : 'la recette'}.</p>
           <button className="primary big" onClick={copy}>{ai === 'Autre' ? 'Copier le texte' : `Copier et ouvrir ${ai}`}</button>
-          <button className="soft" onClick={onInner}>Utiliser l’IA intégrée</button>
+          <details>
+            <summary>{ai === 'Autre' ? 'Autre IA' : ai}, pour {people} {people > 1 ? 'personnes' : 'personne'} : changer</summary>
+            <div className="more">
+              <Choices legend="Quelle IA utilises-tu ?" options={Object.keys(ASSISTANTS) as Assistant[]} value={ai} onChange={(v) => change(v, people)} />
+              <Choices legend="Pour combien de personnes ?" options={PEOPLE} value={people as (typeof PEOPLE)[number]} onChange={(v) => change(ai, v)} />
+              <label>Texte à coller, modifiable<textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} /></label>
+            </div>
+          </details>
+          <button className="quiet" onClick={onInner}>Laisser Mon Assistant écrire</button>
           {ai !== 'Claude' && <button className="quiet" onClick={() => setSent(true)}>J’ai déjà la réponse</button>}
           {onShop && <button className="quiet" onClick={onShop}>Continuer sans ces recettes</button>}
         </>
@@ -142,14 +150,14 @@ export function InnerSheet({ evenings, onDrafts, onClose }: {
 
   if (state === 'full') {
     return (
-      <Sheet title="Les 5 $ du mois sont atteints" onClose={onClose}>
-        <p>L’IA intégrée reviendra le 1er du mois prochain. D’ici là, passe par ton IA.</p>
+      <Sheet title={`En pause jusqu’au ${firstOfNextMonth()}`} onClose={onClose}>
+        <p>Le budget du mois est atteint pour l’écriture par Mon Assistant. D’ici là, passe par ton IA.</p>
         <button className="quiet" onClick={onClose}>Fermer</button>
       </Sheet>
     )
   }
   return (
-    <Sheet title={state === 'writing' ? `J’écris ${count(chosen.length, 'recette')}…` : 'Recettes à écrire'} onClose={onClose}>
+    <Sheet title={state === 'writing' ? `J’écris ${count(chosen.length, 'recette')}…` : 'Recettes à écrire'} onClose={onClose} guard={state === 'writing'}>
       {state === 'writing' ? <p className="hint">Moins d’une minute. Rien n’est enregistré sans ton accord.</p> : (
         <>
           <ul className="card rows">
@@ -166,7 +174,7 @@ export function InnerSheet({ evenings, onDrafts, onClose }: {
               </li>
             ))}
           </ul>
-          <Choices legend="Pour combien de personnes ?" options={PEOPLE} value={people} onChange={setPeople} />
+          <Choices legend="Pour combien de personnes ?" options={PEOPLE} value={people as (typeof PEOPLE)[number]} onChange={setPeople} />
           <button className="primary big" disabled={!chosen.length} onClick={write}>Écrire {count(chosen.length, 'recette')}</button>
           <p className="hint">Seuls les noms des repas partent chez OpenAI. Compté dans les 5 $ par mois.</p>
         </>
@@ -191,7 +199,7 @@ export function DraftsSheet({ drafts: first, onKept, onClose }: { drafts: Draft[
     )
   }
   return (
-    <Sheet title="Ça te va ?" onClose={onClose}>
+    <Sheet title="Ça te va ?" onClose={onClose} guard>
       {drafts.map((d) => (
         <div key={d.id} className="card proposal">
           <span className="kind">{draftInfo(d)}</span>

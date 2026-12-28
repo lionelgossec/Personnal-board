@@ -1,4 +1,5 @@
 import { longDay } from './calendar'
+import { remember, remembered } from './device'
 import { itemKey } from './meals'
 
 /** Une recette proposée, pas encore enregistrée. `day` : le soir prévu. */
@@ -14,18 +15,11 @@ export const ASSISTANTS = {
 } as const
 export type Assistant = keyof typeof ASSISTANTS
 
-export const AI_KEY = 'mon-assistant-ia'
 export function savedAssistant(): Assistant {
-  const saved = localStorage.getItem(AI_KEY)
+  const saved = remembered('ia')
   return saved && saved in ASSISTANTS ? (saved as Assistant) : 'Claude'
 }
-export function saveAssistant(ai: Assistant) {
-  try {
-    localStorage.setItem(AI_KEY, ai)
-  } catch {
-    // Stockage refusé : le choix vaut pour cette fois.
-  }
-}
+export const saveAssistant = (ai: Assistant) => remember('ia', ai)
 
 /** Un repas qui ne demande ni recette ni courses. */
 export const needsNothing = (label: string) =>

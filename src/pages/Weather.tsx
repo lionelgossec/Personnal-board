@@ -129,7 +129,7 @@ function Places({ places, onAdded, onClose }: { places: Place[]; onAdded: (id: s
   }
 
   return (
-    <Sheet title="Mes lieux" onClose={onClose}>
+    <Sheet title="Mes lieux" onClose={onClose} guard={false}>
       {places.length > 0 && (
         <ul className="card rows plain">
           {places.map((p, i) => (

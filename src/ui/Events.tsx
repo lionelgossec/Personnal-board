@@ -1,16 +1,19 @@
 import { useState } from 'react'
-import { eventHour, longDay, personName, weekday } from '../lib/calendar'
+import { eventHour, longDay, weekday } from '../lib/calendar'
 import { useHome, type EventPatch, type NewEvent } from '../lib/store'
 import { shortTime } from '../lib/tasks'
 import type { Event, Reminder } from '../lib/types'
+import { previous } from '../lib/undo'
 import { PersonPicker } from './PersonPicker'
+import { ReminderHint } from './Reminders'
 import { Sheet } from './Sheet'
+import { Who } from './Who'
 
 export function EventRow({ event, onEdit }: { event: Event; onEdit: (event: Event) => void }) {
   const { members, me, online } = useHome()
   return (
     <li>
-      <button className="row" disabled={!online || me.role === 'kiosk'} aria-label={`Modifier ${event.title}, ${eventHour(event)}`} onClick={() => onEdit(event)}>
+      <button className="row" disabled={!online || me.role === 'kiosk'} onClick={() => onEdit(event)}>
         <span className="hour">{eventHour(event)}</span>
         <span className="label">
           {event.title}
@@ -20,7 +23,7 @@ export function EventRow({ event, onEdit }: { event: Event; onEdit: (event: Even
             </span>
           )}
         </span>
-        <span className="who">{personName(event.assignee_id, members)}</span>
+        <Who id={event.assignee_id} members={members} />
       </button>
     </li>
   )
@@ -44,6 +47,11 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
   })
   const set = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }))
 
+  const backwards = !!form.start_time && !!form.end_time && form.end_time <= form.start_time
+  const [refused, setRefused] = useState(false)
+  // Une heure après le début, sans dépasser minuit.
+  const later = form.start_time < '23' ? `${String(Number(form.start_time.slice(0, 2)) + 1).padStart(2, '0')}${form.start_time.slice(2)}` : '23:59'
+
   const weekly = form.repeat === 'weekly'
   const dayName = form.starts_on ? weekday(form.starts_on).toLowerCase() : 'semaine'
   const remove = async (patch: EventPatch, done: string) => {
@@ -51,7 +59,8 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
     if (await patchEvent(event.id!, patch)) say(done)
   }
 
-  function save() {
+  async function save() {
+    if (backwards) return setRefused(true)
     const next: NewEvent = {
       ...form,
       title: form.title.trim(),
@@ -60,9 +69,11 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
       repeat_until: (weekly && form.repeat_until) || null,
       skip_holidays: weekly && form.skip_holidays,
     }
+    onClose()
     if (onSave) onSave(next)
-    else if (!event.id) void addEvent(next).then((saved) => saved && say('Rendez-vous enregistré'))
-    else {
+    else if (!event.id) {
+      if (await addEvent(next)) say('Rendez-vous enregistré')
+    } else {
       const before: EventPatch = {
         ...event,
         start_time: event.start_time && shortTime(event.start_time),
@@ -71,21 +82,29 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
       const patch = Object.fromEntries(
         Object.entries(next).filter(([key, value]) => value !== before[key as keyof EventPatch]),
       )
-      if (Object.keys(patch).length) void patchEvent(event.id, patch)
+      const id = event.id
+      if (Object.keys(patch).length && await patchEvent(id, patch)) {
+        say({ text: 'Rendez-vous modifié', action: { label: 'Annuler', run: () => void patchEvent(id, previous(event as EventPatch, patch)) } })
+      }
     }
-    onClose()
   }
 
   return (
-    <Sheet title={event.id ? 'Modifier le rendez-vous' : onSave ? 'Corriger le rendez-vous' : 'Nouveau rendez-vous'} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); save() }}>
+    <Sheet title={event.id ? 'Modifier le rendez-vous' : onSave ? 'Corriger le rendez-vous' : 'Nouveau rendez-vous'} onClose={onClose} typing={!event.id && !onSave}>
+      <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label>Rendez-vous<input value={form.title} maxLength={120} required pattern=".*\S.*" placeholder="Par exemple Coiffeur" autoComplete="off" onChange={(e) => set({ title: e.target.value })} /></label>
         <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
         <label>{weekly ? 'À partir du' : 'Date'}<input type="date" required value={form.starts_on} onChange={(e) => set({ starts_on: e.target.value })} /></label>
         <div className="pair even">
           <label>Début<input type="time" value={form.start_time} onChange={(e) => set({ start_time: e.target.value })} /></label>
-          <label>Fin (facultatif)<input type="time" value={form.end_time} disabled={!form.start_time} onChange={(e) => set({ end_time: e.target.value })} /></label>
+          <label>Fin (facultatif)<input type="time" value={form.end_time} disabled={!form.start_time} aria-invalid={backwards && refused} onChange={(e) => set({ end_time: e.target.value })} /></label>
         </div>
+        {backwards && refused && (
+          <div className="notice" role="alert">
+            <p className="error">La fin doit être après le début.</p>
+            <button type="button" className="quiet left" onClick={() => set({ end_time: later })}>Mettre {later}</button>
+          </div>
+        )}
         {!form.start_time && <p className="hint">Sans heure de début, il compte pour toute la journée.</p>}
         <fieldset>
           <legend>Répétition</legend>
@@ -108,8 +127,9 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
             ))}
           </div>
         </fieldset>
-        {form.reminder === 'eve' && <p className="hint">Rappel la veille à 18 h.</p>}
-        {form.reminder === 'hour' && !form.start_time && <p className="hint">Rappel à 8 h ce jour-là.</p>}
+        {form.reminder !== 'none' && (
+          <ReminderHint>{form.reminder === 'eve' ? 'Rappel la veille à 18 h.' : form.start_time ? 'Rappel une heure avant.' : 'Rappel à 8 h ce jour-là.'}</ReminderHint>
+        )}
         <button className="primary big">Enregistrer</button>
         {event.id && event.repeat === 'weekly' && event.day && (
           <button type="button" className="soft" onClick={() => remove({ skipped_on: [...event.skipped_on ?? [], event.day!] }, 'Retiré ce jour-là seulement')}>

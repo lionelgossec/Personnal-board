@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { describe, type Proposal } from '../lib/assistant'
+import { firstOfNextMonth } from '../lib/calendar'
 import { understand } from '../lib/dictation'
 import { useHome } from '../lib/store'
 import { EventSheet } from './Events'
@@ -122,12 +123,12 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
 
   const fixed = fixing === null ? null : proposals[fixing]
   const title = {
-    listening: ready ? 'Je t’écoute…' : 'J’ouvre le micro…', thinking: 'Je prépare…', full: 'Les 5 $ du mois sont atteints',
+    listening: ready ? 'Je t’écoute…' : 'J’ouvre le micro…', thinking: 'Je prépare…', full: `En pause jusqu’au ${firstOfNextMonth()}`,
     problem: 'Je n’ai pas pu t’aider', proposal: 'Je peux ajouter :',
   }[step.name]
 
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} guard={step.name === 'proposal' || step.name === 'thinking' || (step.name === 'listening' && ready)}>
       {step.name === 'listening' && (
         <>
           <p><b>Ne dicte pas d’information de santé : ta voix est traitée par OpenAI.</b></p>
@@ -138,7 +139,7 @@ function VoiceSheet({ onClose }: { onClose: () => void }) {
         </>
       )}
       {step.name === 'thinking' && <p className="hint" role="status">Quelques secondes…</p>}
-      {step.name === 'full' && <p>L’assistant reviendra le 1er du mois prochain. D’ici là, tu peux toujours tout ajouter à la main.</p>}
+      {step.name === 'full' && <p>Le budget du mois est atteint pour l’assistant vocal. D’ici là, tu peux toujours tout ajouter à la main.</p>}
       {step.name === 'problem' && <p role="alert">{step.text}</p>}
       {step.name === 'proposal' && (
         <>

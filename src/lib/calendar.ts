@@ -1,5 +1,5 @@
 import { localDay, shortTime } from './tasks'
-import type { Event, Holiday, Member } from './types'
+import type { Event, Holiday } from './types'
 
 const format = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: 'UTC' }).format(new Date(day))
@@ -56,7 +56,7 @@ export const eventsOn = (events: Event[], day: string, holidays: Holiday[]) =>
 export const eventHour = (event: Pick<Event, 'start_time'>) =>
   event.start_time ? shortTime(event.start_time) : 'Journée'
 
-export const personName = (id: string | null, members: Member[]) =>
-  members.find((m) => m.id === id)?.display_name ?? 'Nous deux'
-
 export const today = () => localDay()
+
+/** « 1er janvier » : quand le budget mensuel repart. */
+export const firstOfNextMonth = (day = today()) => dayMonth(`${addMonths(`${day.slice(0, 7)}-01`, 1)}`)

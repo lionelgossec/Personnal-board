@@ -14,7 +14,7 @@ export function useKept<T>(name: string, initial: T | (() => T)) {
     return initial instanceof Function ? initial() : initial
   })
   const keep = (next: T) => {
-    const kept = history.state?.opening === opening ? history.state : { opening }
+    const kept = history.state?.opening === opening ? history.state : { nav: history.state?.nav, opening }
     history.replaceState({ ...kept, [name]: next }, '')
     setValue(next)
   }

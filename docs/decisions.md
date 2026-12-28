@@ -36,3 +36,8 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-28 | « C'est fait » compte la prochaine échéance à partir du jour même, pas de la date prévue | Un filtre nettoyé en retard repart pour une durée entière | L'annulation reste possible 10 minutes |
 | 2026-12-28 | Une échéance de la maison s'affiche aussi dans les tâches le jour venu, et passe par les mêmes rappels | Un seul endroit à regarder | La fonction `push` n'a pas changé ; rappel à 8 h |
 | 2026-12-28 | Un ajout depuis Claude envoie une notification à la personne connectée, sur ses appareils | Savoir que c'est bien arrivé sans ouvrir l'application | Envoyée après la réponse à Claude : un échec n'annule pas l'ajout |
+| 2026-12-28 | Partout, la case coche et le texte ouvre ; aux courses et en cuisine, toute la ligne coche | Cocher sans le vouloir était l'erreur la plus facile | L'iPad partagé ouvre une tâche en lecture seule |
+| 2026-12-28 | Ce qui se perd se rattrape : « Annuler » pendant 10 secondes, et confirmation avant d'abandonner une saisie | Un appui à côté effaçait tout | Un panneau sans saisie se ferme toujours d'un appui |
+| 2026-12-28 | Les courses sont rangées par rayon, d'après une liste de mots dans le code | Suivre le magasin, sans saisie en plus ni appel à une IA | Un article inconnu va dans « Autres » ; rien n'est enregistré dans la base |
+| 2026-12-28 | Le mode sombre suit le réglage de l'appareil | Pas de réglage de plus | Toute couleur passe par une variable, déclarée une fois par thème dans `src/styles.css` |
+| 2026-12-28 | Le code n'est pas découpé par page | Il est gardé sur l'appareil après la première visite | À revoir si l'application grossit nettement |

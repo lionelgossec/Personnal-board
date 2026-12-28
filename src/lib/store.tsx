@@ -1,10 +1,11 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchSnapshot, OfflineError, onRemoteChange, run, SESSION_KEY, supabase, type Snapshot } from './api'
-import { AI_KEY, type Draft } from './recipes'
+import { forgetDevice } from './device'
+import type { Draft } from './recipes'
 import { dayLabel } from './tasks'
 import type { Event, HomeItem, Meal, Place, Recipe, ShoppingItem, Task } from './types'
-import { WEATHER_KEY, type City } from './weather'
+import type { City } from './weather'
 
 const CACHE_KEY = 'mon-assistant-courses'
 type Cache = { snapshot: Snapshot; at: number }
@@ -106,16 +107,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), toast.action ? 6000 : 3500)
+    const timer = setTimeout(() => setToast(null), toast.action ? 10_000 : 5000)
     return () => clearTimeout(timer)
   }, [toast])
 
   const forget = useCallback(() => {
     generation.current++
     user.current = null
-    localStorage.removeItem(CACHE_KEY)
-    localStorage.removeItem(AI_KEY)
-    localStorage.removeItem(WEATHER_KEY)
+    forgetDevice()
     setUserId(null)
     setLoaded(false)
     setSyncedAt(null)

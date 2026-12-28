@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { addDays, addMonths, dayMonth, eventHour, eventsOn, longDay, monthName, monthOf, personName, shortDay, today, weekOf } from '../lib/calendar'
+import { addDays, addMonths, dayMonth, eventHour, eventsOn, longDay, monthName, monthOf, shortDay, today, weekOf } from '../lib/calendar'
 import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { Icon } from '../ui/Icon'
+import { Who } from '../ui/Who'
 
 const views = ['Jour', 'Semaine', 'Mois'] as const
 
@@ -35,27 +36,28 @@ export function Agenda() {
       {view === 'Jour' && (
         <div className="days">
           {week.map((d) => (
-            <DayButton key={d} day={d} label={shortDay(d)} />
+            <DayButton key={d} day={d} label={shortDay(d)} chosen={d === day} busy={eventsOn(events, d, holidays).length} onPick={setDay} />
           ))}
         </div>
       )}
       {view === 'Mois' && (
         <div className="card month">
           {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i} className="meta" aria-hidden="true">{d}</span>)}
-          {monthOf(day).map((d, i) => (d ? <DayButton key={d} day={d} /> : <span key={i} />))}
+          {monthOf(day).map((d, i) => (d ? <DayButton key={d} day={d} chosen={d === day} busy={eventsOn(events, d, holidays).length} onPick={setDay} /> : <span key={i} />))}
         </div>
       )}
       {view === 'Semaine' ? (
         <ul className="card rows week">
           {week.map((d) => (
             <li key={d}>
-              <button className={d === now ? 'date now' : 'date'} aria-label={longDay(d)} onClick={() => { setDay(d); setView('Jour') }}>
-                <span>{shortDay(d)}</span><strong>{Number(d.slice(8))}</strong>
+              <button className={d === now ? 'date now' : 'date'} onClick={() => { setDay(d); setView('Jour') }}>
+                <span className="unseen">{longDay(d)}</span>
+                <span aria-hidden="true">{shortDay(d)}</span><strong aria-hidden="true">{Number(d.slice(8))}</strong>
               </button>
               <div>
                 {eventsOn(events, d, holidays).map((e) => (
                   <button key={e.id} className="mini" disabled={!canEdit} onClick={() => setEditing({ ...e, day: d })}>
-                    <b>{eventHour(e)}</b><span className="label">{e.title}</span><span className="meta">{personName(e.assignee_id, members)}</span>
+                    <b>{eventHour(e)}</b><span className="label">{e.title}</span><Who id={e.assignee_id} members={members} />
                   </button>
                 ))}
               </div>
@@ -76,16 +78,15 @@ export function Agenda() {
       {editing && <EventSheet event={editing} onClose={() => setEditing(null)} />}
     </>
   )
+}
 
-  function DayButton({ day: d, label }: { day: string; label?: string }) {
-    const busy = eventsOn(events, d, holidays).length
-    return (
-      <button className={d === now ? 'day now' : 'day'} aria-pressed={d === day} onClick={() => setDay(d)}
-        aria-label={`${longDay(d)}${busy ? `, ${busy} rendez-vous` : ''}`}>
-        {label && <span>{label}</span>}
-        <strong>{Number(d.slice(8))}</strong>
-        <i className={busy ? 'dot on' : 'dot'} />
-      </button>
-    )
-  }
+function DayButton({ day, label, chosen, busy, onPick }: { day: string; label?: string; chosen: boolean; busy: number; onPick: (day: string) => void }) {
+  return (
+    <button className={day === today() ? 'day now' : 'day'} aria-pressed={chosen} onClick={() => onPick(day)}>
+      <span className="unseen">{longDay(day)}{busy ? `, ${busy} rendez-vous` : ''}</span>
+      {label && <span aria-hidden="true">{label}</span>}
+      <strong aria-hidden="true">{Number(day.slice(8))}</strong>
+      <i className={busy ? 'dot on' : 'dot'} />
+    </button>
+  )
 }

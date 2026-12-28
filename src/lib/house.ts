@@ -1,4 +1,4 @@
-import { dayLabel, localDay } from './tasks'
+import { dayLabel, lateSince, localDay } from './tasks'
 import type { HomeCategory, HomeItem, HomeLog } from './types'
 
 export const categories: [HomeCategory, string][] = [
@@ -24,10 +24,13 @@ export const dueHouse = (items: HomeItem[], today = localDay()) =>
 export const logsOf = (item: HomeItem, logs: HomeLog[]) =>
   logs.filter((l) => l.item_id === item.id).sort((a, b) => (a.created_at > b.created_at ? -1 : 1))
 
+export const dueText = (due: string, today = localDay()) =>
+  due < today ? `En retard ${lateSince(due, today)}` : dayLabel(due, today)
+
 /** La ligne sous le nom de la fiche. */
 export function houseInfo(item: HomeItem, logs: HomeLog[], today = localDay()) {
   if (item.due_on) {
-    const day = dayLabel(item.due_on, today)
+    const day = dueText(item.due_on, today)
     return item.every_months ? `${day}, ${rhythmName(item.every_months).toLowerCase()}` : day
   }
   if (item.category === 'works') return progresses.find(([value]) => value === item.progress)![1]
