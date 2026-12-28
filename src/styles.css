@@ -10,6 +10,8 @@
   --butter: #f8e8b5;
   --peach: #f9dfcd;
   --rust: #8a3b12;
+  --sky: #d6e7ef;
+  --rain: #245a73;
   --title: 'Bricolage Grotesque', sans-serif;
   color-scheme: light;
 }
@@ -241,6 +243,33 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .tiles .tile { min-width: 0; align-content: start; min-height: 116px; }
 .tile strong { overflow-wrap: anywhere; }
 .tile.peach { background: var(--peach); }
+.tile.sky { background: var(--sky); }
+.tile.sage { background: var(--sage); }
+.tile .plain { font-weight: 400; }
+.house .who { max-width: none; }
+
+/* Météo et maison */
+.current { display: flex; align-items: center; gap: 16px; padding: 18px; border-radius: 22px; background: var(--sky); }
+.current svg { flex-shrink: 0; }
+.current strong { font: 700 46px/50px var(--title); }
+.current p { font-size: 14px; }
+.current b { font-size: 17px; }
+.hours { display: flex; gap: 4px; margin: 0 -16px; padding: 0 12px; overflow-x: auto; }
+.hours li { display: grid; justify-items: center; gap: 5px; min-width: 54px; padding: 6px 0; }
+.rain { min-height: 18px; color: var(--rain); font-size: 13px; font-weight: 700; }
+.forecast li { gap: 12px; min-height: 46px; }
+.forecast .label { flex: 0 0 86px; }
+.forecast .rain { flex: 1; font-size: 14px; }
+.forecast .low { color: var(--muted); }
+.forecast b { width: 36px; text-align: right; }
+.forecast [role='img'], .hours [role='img'] { display: grid; }
+.tick { display: grid; place-items: center; width: 44px; min-height: 52px; margin-left: -10px; padding: 0; flex-shrink: 0; }
+h3 { margin: 0 0 8px; font: 700 18px/24px var(--title); }
+.facts { display: grid; gap: 6px; margin: 0; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 700; text-align: right; }
+.history li { min-height: 48px; padding: 6px 0; }
 /* Cuisiner : lisible à un mètre, appuyable du bout du doigt. */
 .cooking { display: grid; gap: 12px; }
 .cooking .card { align-content: start; }

@@ -1,15 +1,18 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { authorizationId } from './lib/claude'
 import { syncPush } from './lib/push'
+import { dueHouse } from './lib/house'
 import { useHome, useStore } from './lib/store'
 import { Agenda } from './pages/Agenda'
 import { ClaudeConsent } from './pages/ClaudeConsent'
 import { PhoneHome, WideHome } from './pages/Home'
+import { House, houseOver } from './pages/House'
 import { Login } from './pages/Login'
 import { Meals } from './pages/Meals'
 import { Cooking, cookingOver } from './pages/Cooking'
 import { Settings } from './pages/Settings'
 import { TaskLists } from './pages/Tasks'
+import { Weather } from './pages/Weather'
 import { Icon, type IconName } from './ui/Icon'
 import { ShoppingList } from './ui/Shopping'
 
@@ -71,7 +74,7 @@ export function App() {
 }
 
 function Shell() {
-  const { me, meals, recipes, online, syncedAt } = useHome()
+  const { me, meals, recipes, homeItems, online, syncedAt } = useHome()
   const path = useHash()
   const wide = useWide()
   const now = useMinute()
@@ -101,6 +104,8 @@ function Shell() {
     historique: { title: 'Repas', over: 'Un repas par soir, et vos recettes', body: <Meals tab="Historique" /> },
     courses: { title: 'Courses', over: 'Liste commune · lisible sans réseau', body: <ShoppingList /> },
     taches: { title: 'Tâches', over: 'Pour l’un, pour l’autre ou pour vous deux', body: <TaskLists /> },
+    meteo: { title: 'Météo', over: date, body: <Weather /> },
+    maison: { title: 'Maison', over: houseOver(dueHouse(homeItems).length), body: <House /> },
     reglages: { title: 'Réglages', over: 'Mon Assistant', body: <Settings /> },
   }[path] ?? {
     title: kiosk ? date : `Bonjour ${me.display_name}`,
@@ -108,7 +113,8 @@ function Shell() {
     body: wide ? <WideHome /> : <PhoneHome />,
   }
   // Sur l'iPad partagé, le menu est caché : chaque page ramène à l'accueil.
-  const back = path === 'reglages' || (kiosk && wide && path !== '')
+  const tile = path === 'meteo' || path === 'maison'
+  const back = path === 'reglages' || tile || (kiosk && wide && path !== '')
 
   return (
     <div className={kiosk && wide ? 'shell bare' : 'shell'}>
@@ -134,7 +140,7 @@ function Shell() {
       </main>
       <nav aria-label="Menu principal">
         {pages.map((p) => (
-          <a key={p.path} href={`#/${p.path}`} aria-current={path === p.path || (p.path === 'repas' && (cooking || path === 'recettes' || path === 'historique')) ? 'page' : undefined}>
+          <a key={p.path} href={`#/${p.path}`} aria-current={path === p.path || (p.path === '' && tile) || (p.path === 'repas' && (cooking || path === 'recettes' || path === 'historique')) ? 'page' : undefined}>
             <Icon name={p.icon} />{p.name}
           </a>
         ))}

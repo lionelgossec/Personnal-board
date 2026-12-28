@@ -71,3 +71,28 @@ export type Recipe = {
 
 /** Le repas d'un soir. */
 export type Meal = { day: string; recipe_id: string | null; label: string }
+
+export type HomeCategory = 'upkeep' | 'pool' | 'garden' | 'works' | 'equipment'
+
+export type HomeItem = {
+  id: string
+  category: HomeCategory
+  title: string
+  notes: string
+  /** null = « Nous deux » */
+  assignee_id: string | null
+  due_on: string | null
+  /** null = une seule fois */
+  every_months: 1 | 3 | 6 | 12 | null
+  /** Travaux seulement. */
+  progress: 'idea' | 'doing' | 'done'
+  /** Équipements seulement. */
+  warranty_until: string | null
+  created_at: string
+  deleted_at: string | null
+}
+
+/** Une ligne par « C'est fait ». */
+export type HomeLog = { id: string; item_id: string; done_on: string; note: string; created_at: string }
+
+export type Place = { id: string; name: string; latitude: number; longitude: number; pinned_at: string | null; created_at: string }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { eventsOn, today } from '../lib/calendar'
+import { dueHouse } from '../lib/house'
 import { mealName } from '../lib/meals'
 import { toBuy } from '../lib/shopping'
 import { useHome } from '../lib/store'
@@ -7,10 +8,13 @@ import { openTasks } from '../lib/tasks'
 import type { Task } from '../lib/types'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { ShoppingList } from '../ui/Shopping'
+import { HouseTaskRow } from '../ui/House'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 import { VoiceButton } from '../ui/Voice'
+import { HouseTile } from './House'
 import { MealWeek } from './Meals'
 import { TaskLists } from './Tasks'
+import { WeatherTile } from './Weather'
 
 function TodayCard() {
   const { events, holidays, loaded, online } = useHome()
@@ -35,8 +39,9 @@ function TodayCard() {
 
 /** Téléphone : l'essentiel, puis « Tout voir ». */
 export function PhoneHome() {
-  const { tasks, loaded, items, meals, recipes, online } = useHome()
+  const { tasks, homeItems, loaded, items, meals, recipes, online } = useHome()
   const [editing, setEditing] = useState<Task | null>(null)
+  const house = dueHouse(homeItems)
   const open = openTasks(tasks)
   const left = toBuy(items)
   const meal = meals.find((m) => m.day === today())
@@ -53,8 +58,13 @@ export function PhoneHome() {
         </header>
         {!loaded
           ? <p className="empty">{online ? 'Chargement…' : 'Les tâches reviendront avec le réseau.'}</p>
-          : open.length
-            ? <ul className="rows">{open.slice(0, 4).map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}</ul>
+          : open.length || house.length
+            ? (
+              <ul className="rows">
+                {house.slice(0, 2).map((i) => <HouseTaskRow key={i.id} item={i} />)}
+                {open.slice(0, 4 - Math.min(house.length, 2)).map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}
+              </ul>
+            )
             : <p className="empty">Rien à faire. <a href="#/taches">Ajouter une tâche</a></p>}
       </section>
       <div className="tiles">
@@ -68,6 +78,8 @@ export function PhoneHome() {
           <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
           <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>
         </a>
+        <WeatherTile />
+        <HouseTile />
       </div>
       {editing && <TaskSheet task={editing} onClose={() => setEditing(null)} />}
     </>
@@ -83,6 +95,7 @@ export function WideHome() {
       <section>
         <VoiceButton />
         <TodayCard />
+        <div className="tiles"><WeatherTile /><HouseTile /></div>
         <header className="card-head"><h2>Repas de la semaine</h2></header>
         <MealWeek compact />
       </section>

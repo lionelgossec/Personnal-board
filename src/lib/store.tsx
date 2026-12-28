@@ -3,19 +3,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { fetchSnapshot, OfflineError, onRemoteChange, run, SESSION_KEY, supabase, type Snapshot } from './api'
 import { AI_KEY, type Draft } from './recipes'
 import { dayLabel } from './tasks'
-import type { Event, Meal, Recipe, ShoppingItem, Task } from './types'
+import type { Event, HomeItem, Meal, Place, Recipe, ShoppingItem, Task } from './types'
+import { WEATHER_KEY, type City } from './weather'
 
 const CACHE_KEY = 'mon-assistant-courses'
 type Cache = { snapshot: Snapshot; at: number }
 
-// Seules les courses sont lisibles sans réseau : le reste ne reste pas sur l'appareil.
-const notCached = { tasks: [], events: [], recipes: [], meals: [], holidays: [] }
+// Seules les courses (et la dernière météo) sont lisibles sans réseau : le reste ne reste pas sur l'appareil.
+const notCached = { tasks: [], events: [], recipes: [], meals: [], holidays: [], homeItems: [], homeLogs: [] }
 
 function readCache(): Cache | null {
   try {
     const cache: Cache | null = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null')
     // Une copie faite par une version précédente ne connaît pas les listes ajoutées depuis.
-    return cache && { ...cache, snapshot: { ...cache.snapshot, ...notCached } }
+    return cache && { ...cache, snapshot: { ...cache.snapshot, places: cache.snapshot.places ?? [], ...notCached } }
   } catch {
     return null
   }
@@ -39,6 +40,7 @@ export type TaskPatch = Partial<
 export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'starts_on' | 'start_time' | 'end_time' | 'reminder' | 'repeat' | 'repeat_until' | 'skip_holidays' | 'skipped_on' | 'deleted_at'>>
 export type NewEvent = EventPatch & Pick<Event, 'title' | 'starts_on'>
 export type RecipePatch = Partial<Pick<Recipe, 'name' | 'ingredients' | 'instructions' | 'deleted_at'>>
+export type HouseFields = Pick<HomeItem, 'category' | 'title' | 'notes' | 'assignee_id' | 'due_on' | 'every_months' | 'progress' | 'warranty_until'>
 export type NewItem = Pick<ShoppingItem, 'label' | 'quantity'>
 
 type Store = {
@@ -65,6 +67,13 @@ type Store = {
   setMeal: (meal: Meal) => Promise<boolean>
   /** Garde des recettes et place chacune à son soir. */
   keepRecipes: (drafts: Draft[]) => Promise<boolean>
+  addHouse: (fields: HouseFields) => Promise<boolean>
+  patchHouse: (id: string, patch: Partial<HouseFields> & { deleted_at?: string }) => Promise<boolean>
+  /** « C'est fait » : note le passage et calcule la prochaine échéance. */
+  completeHouse: (item: HomeItem, note?: string) => Promise<void>
+  addPlace: (city: City) => Promise<string | null>
+  pinPlace: (id: string) => Promise<boolean>
+  dropPlace: (id: string) => Promise<boolean>
   signOut: () => Promise<void>
 }
 
@@ -106,6 +115,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     user.current = null
     localStorage.removeItem(CACHE_KEY)
     localStorage.removeItem(AI_KEY)
+    localStorage.removeItem(WEATHER_KEY)
     setUserId(null)
     setLoaded(false)
     setSyncedAt(null)
@@ -324,6 +334,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           },
         )
       },
+
+      addHouse(fields: HouseFields) {
+        const id = crypto.randomUUID()
+        return optimistic(
+          (s) => ({ ...s, homeItems: [...s.homeItems, { ...fields, id, created_at: new Date().toISOString(), deleted_at: null }] }),
+          () => run(supabase.from('home_items').insert({ id, ...fields })),
+        )
+      },
+
+      patchHouse: (id: string, patch: Partial<HouseFields> & { deleted_at?: string }) =>
+        optimistic(
+          (s) => ({
+            ...s,
+            homeItems: s.homeItems.map((i) => (i.id === id ? { ...i, ...patch } : i)).filter((i) => !i.deleted_at),
+          }),
+          () => run(supabase.from('home_items').update(patch).eq('id', id)),
+        ),
+
+      async completeHouse(item: HomeItem, note = '') {
+        // La base calcule la prochaine date et nous la rend.
+        await attempt(async () => {
+          const [done] = await run(supabase.rpc('complete_home_item', { item: item.id, note })) as { log_id: string; next_due_on: string | null }[]
+          say({
+            text: done.next_due_on ? `Fait. Prochaine fois : ${dayLabel(done.next_due_on).toLowerCase()}` : 'Fait, gardé dans l’historique',
+            action: { label: 'Annuler', run: () => void attempt(() => run(supabase.rpc('undo_home_log', { log: done.log_id }))) },
+          })
+        })
+      },
+
+      async addPlace({ name, latitude, longitude }: City) {
+        // Au kilomètre près : c'est la météo d'une commune, pas une adresse.
+        const row = { id: crypto.randomUUID(), name, latitude: Number(latitude.toFixed(2)), longitude: Number(longitude.toFixed(2)) }
+        const place: Place = { ...row, pinned_at: null, created_at: new Date().toISOString() }
+        const saved = await optimistic(
+          (s) => ({ ...s, places: [...s.places, place] }),
+          () => run(supabase.from('weather_places').insert(row)),
+        )
+        return saved ? row.id : null
+      },
+
+      pinPlace(id: string) {
+        const pinned_at = new Date().toISOString()
+        return optimistic(
+          (s) => ({ ...s, places: s.places.map((p) => (p.id === id ? { ...p, pinned_at } : p)) }),
+          () => run(supabase.from('weather_places').update({ pinned_at }).eq('id', id)),
+        )
+      },
+
+      dropPlace: (id: string) =>
+        optimistic(
+          (s) => ({ ...s, places: s.places.filter((p) => p.id !== id) }),
+          () => run(supabase.from('weather_places').delete().eq('id', id)),
+        ),
 
       async addTask(fields: TaskPatch & { title: string }) {
         const id = crypto.randomUUID()

@@ -64,6 +64,6 @@ export const openTasks = (tasks: Task[]) => tasks.filter((t) => !t.done_at).sort
 export const doneTasks = (tasks: Task[]) =>
   tasks.filter((t) => t.done_at).sort((a, b) => (a.done_at! > b.done_at! ? -1 : 1))
 
-export function assigneeName(task: Task, members: Member[]) {
+export function assigneeName(task: Pick<Task, 'assignee_id'>, members: Member[]) {
   return members.find((m) => m.id === task.assignee_id)?.display_name ?? 'Nous deux'
 }
