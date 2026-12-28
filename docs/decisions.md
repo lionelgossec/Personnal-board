@@ -40,4 +40,5 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-28 | Ce qui se perd se rattrape : « Annuler » pendant 10 secondes, et confirmation avant d'abandonner une saisie | Un appui à côté effaçait tout | Un panneau sans saisie se ferme toujours d'un appui |
 | 2026-12-28 | Les courses sont rangées par rayon, d'après une liste de mots dans le code | Suivre le magasin, sans saisie en plus ni appel à une IA | Un article inconnu va dans « Autres » ; rien n'est enregistré dans la base |
 | 2026-12-28 | Le mode sombre suit le réglage de l'appareil | Pas de réglage de plus | Toute couleur passe par une variable, déclarée une fois par thème dans `src/styles.css` |
+| 2026-12-28 | L'accueil du téléphone tient dans l'écran : le nombre de lignes s'adapte à la place | Tout voir d'un coup d'œil | Au moins un rendez-vous et une tâche restent, « Tout voir (n) » donne le total ; très petit écran ou texte très agrandi : la page défile encore |
 | 2026-12-28 | Le code n'est pas découpé par page | Il est gardé sur l'appareil après la première visite | À revoir si l'application grossit nettement |

@@ -1042,6 +1042,46 @@ try {
     assert.equal(await second.page.evaluate(() => localStorage.length), 0)
   })
 
+  await step('l’accueil tient dans l’écran du téléphone, même une journée chargée', async () => {
+    const { page } = phone
+    const { rows: [{ household_id }] } = await db.pool.query('select household_id from public.members limit 1')
+    const seed = 'Essai accueil'
+    for (const [i, time] of ['00:00', '00:01', '23:57', '23:58', '23:59'].entries()) {
+      await db.pool.query('insert into public.events (household_id, title, starts_on, start_time) values ($1, $2, $3, $4)', [household_id, `${seed} ${i}`, day(0), time])
+    }
+    for (let i = 0; i < 4; i++) {
+      await db.pool.query('insert into public.tasks (household_id, title, due_on) values ($1, $2, $3)', [household_id, `${seed} : une tâche au titre assez long pour passer à la ligne ${i}`, day(0)])
+    }
+    const before = page.viewportSize()
+    await phone.go('')
+    await page.reload()
+    await page.locator('.today .row', { hasText: `${seed} 2` }).waitFor()
+    await page.locator('.toast').waitFor({ state: 'detached', timeout: 12_000 })
+    // Pixel 9a installé, dans Chrome, puis un petit téléphone.
+    for (const [width, height] of [[412, 850], [412, 770], [360, 732], [390, 844]]) {
+      await page.setViewportSize({ width, height })
+      await page.waitForTimeout(200)
+      await page.screenshot({ path: `${shots}36-accueil-${width}x${height}.png` })
+      const seen = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollHeight - innerHeight,
+        gap: document.querySelector('nav').getBoundingClientRect().top - document.querySelector('.below').getBoundingClientRect().bottom,
+        events: document.querySelectorAll('.today li:not([hidden])').length,
+        tasks: document.querySelectorAll('.todo li:not([hidden])').length,
+      }))
+      console.log(' ', width, height, JSON.stringify(seen))
+      assert.ok(seen.scroll <= 0 && seen.gap >= 9, 'l’accueil défile')
+      assert.ok(seen.events >= 1 && seen.tasks >= 1)
+    }
+    // Les rendez-vous finis partent en premier.
+    assert.equal(await page.locator('.today li', { hasText: `${seed} 0` }).isVisible(), false)
+    assert.equal(await page.locator('.today li', { hasText: `${seed} 2` }).isVisible(), true)
+    await db.pool.query('delete from public.events where title like $1', [`${seed}%`])
+    await db.pool.query('delete from public.tasks where title like $1', [`${seed}%`])
+    await page.reload()
+    await page.locator('.row', { hasText: seed }).first().waitFor({ state: 'detached' })
+    await page.setViewportSize(before)
+  })
+
   await step('accueil et mise en page', async () => {
     await phone.go('')
     await phone.page.getByText('Bonjour Alix').waitFor()
