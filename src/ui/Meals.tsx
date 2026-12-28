@@ -5,6 +5,7 @@ import { useHome, type RecipePatch } from '../lib/store'
 import { previous } from '../lib/undo'
 import type { Draft } from '../lib/recipes'
 import type { Meal, Recipe } from '../lib/types'
+import { Line, Lines } from './Field'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 
@@ -51,7 +52,7 @@ export function MealSheet({ day, onAsk, onClose }: { day: string; onAsk: () => v
       <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void choose(null, text.trim()) }}>
         <label>{sorted.length ? 'Ou écrire un repas' : 'Écrire un repas'}
           <span className="add">
-            <input value={text} maxLength={120} placeholder="Restes, restaurant…" autoComplete="off" enterKeyHint="done" onChange={(e) => setText(e.target.value)} />
+            <Line value={text} maxLength={120} placeholder="Restes, restaurant…" autoComplete="off" enterKeyHint="done" onValue={setText} />
             <button className="primary">OK</button>
           </span>
         </label>
@@ -93,9 +94,9 @@ export function RecipeSheet({ recipe, draft, onDraft, onClose }: {
   return (
     <Sheet title={draft ? 'Corriger la recette' : recipe ? 'Modifier la recette' : 'Nouvelle recette'} onClose={onClose} typing={!recipe && !draft}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <label>Nom<input value={form.name} maxLength={120} required pattern=".*\S.*" placeholder="Par exemple Quiche lorraine" autoComplete="off" onChange={(e) => set({ name: e.target.value })} /></label>
-        <label>Ingrédients, un par ligne<textarea rows={6} maxLength={4000} value={form.ingredients} placeholder={'400 g pâtes\n2 œufs'} onChange={(e) => set({ ingredients: e.target.value })} /></label>
-        <label>Préparation ou lien (facultatif)<textarea rows={3} maxLength={8000} value={form.instructions} onChange={(e) => set({ instructions: e.target.value })} /></label>
+        <label>Nom<Line value={form.name} maxLength={120} required placeholder="Par exemple Quiche lorraine" autoComplete="off" onValue={(name) => set({ name })} /></label>
+        <label>Ingrédients, un par ligne<Lines rows={6} maxLength={4000} value={form.ingredients} placeholder={'400 g pâtes\n2 œufs'} onValue={(ingredients) => set({ ingredients })} /></label>
+        <label>Préparation ou lien (facultatif)<Lines rows={3} maxLength={8000} value={form.instructions} onValue={(instructions) => set({ instructions })} /></label>
         {link && <a className="link" href={link} target="_blank" rel="noreferrer">Ouvrir le lien</a>}
         <button className="primary big">Enregistrer</button>
         {recipe && (

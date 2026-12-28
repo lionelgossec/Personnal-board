@@ -3,9 +3,11 @@ import { today } from '../lib/calendar'
 import { itemKey } from '../lib/meals'
 import { replaceHash } from '../lib/nav'
 import { useHome } from '../lib/store'
+import { selfId } from '../lib/tasks'
 import { blankWork } from '../lib/work'
 import { Dock } from '../ui/Dock'
 import { EventSheet } from '../ui/Events'
+import { Line } from '../ui/Field'
 import { Icon, type IconName } from '../ui/Icon'
 import { TaskSheet } from '../ui/Tasks'
 import { VoiceSheet } from '../ui/Voice'
@@ -22,11 +24,12 @@ export function Quick({ talk }: { talk?: boolean }) {
   const [text, setText] = useState('')
   const [panel, setPanel] = useState<Panel | null>(null)
   const [saving, setSaving] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const field = () => form.current?.querySelector('textarea')
   const title = text.trim()
   const owner = me.role === 'owner'
 
-  useEffect(() => { if (!talk) field.current?.focus({ preventScroll: true }) }, [talk])
+  useEffect(() => { if (!talk) field()?.focus({ preventScroll: true }) }, [talk])
   useEffect(() => {
     if (!talk) return
     if (online) setPanel({ name: 'voice' })
@@ -42,7 +45,7 @@ export function Quick({ talk }: { talk?: boolean }) {
 
   /** Enregistre aussitôt. Sans texte, on commence par l'écrire. */
   async function save(add: () => Promise<unknown>) {
-    if (!title) return field.current?.focus()
+    if (!title) return field()?.focus()
     setSaving(true)
     if (await add()) setText('')
     setSaving(false)
@@ -50,7 +53,7 @@ export function Quick({ talk }: { talk?: boolean }) {
 
   const places: { name: string; info: string; icon: IconName; color: string; run: () => void }[] = [
     { name: 'Tâche', info: 'Dans la liste commune', icon: 'tasks', color: 'sage', run: () => save(async () => {
-      const id = await addTask({ title })
+      const id = await addTask({ title, assignee_id: selfId(me) })
       if (id) say({ text: 'Tâche ajoutée', ...(me.role !== 'kiosk' && { action: { label: 'Compléter', run: () => setPanel({ name: 'task', id }) } }) })
       return id
     }) },
@@ -84,16 +87,16 @@ export function Quick({ talk }: { talk?: boolean }) {
           ))}
         </div>
         {/* La touche du clavier le referme, pour montrer où ranger. */}
-        <form className="bar" onSubmit={(e) => { e.preventDefault(); field.current?.blur() }}>
-          <input ref={field} aria-label="Quoi ajouter ?" placeholder="Écris ou parle" value={text} maxLength={120} autoComplete="off"
-            enterKeyHint="done" disabled={!online} onChange={(e) => setText(e.target.value)} />
+        <form ref={form} className="bar" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === field()) field()?.blur() }}>
+          <Line aria-label="Quoi ajouter ?" placeholder="Écris ou parle" value={text} maxLength={120} autoComplete="off"
+            enterKeyHint="done" disabled={!online} onValue={setText} />
           {title
-            ? <button key="clear" type="button" className="icon" aria-label="Effacer" onClick={() => { setText(''); field.current?.focus() }}><Icon name="close" size={20} /></button>
+            ? <button key="clear" type="button" className="icon" aria-label="Effacer" onClick={() => { setText(''); field()?.focus() }}><Icon name="close" size={20} /></button>
             : <button key="talk" type="button" className="icon mic" aria-label="Parler" disabled={!online} onClick={() => setPanel({ name: 'voice' })}><Icon name="mic" /></button>}
         </form>
       </Dock>
       {panel?.name === 'voice' && <VoiceSheet scope={owner ? 'both' : 'home'} onClose={close} />}
-      {panel?.name === 'event' && <EventSheet event={{ title: panel.title, starts_on: today(), assignee_id: me.role === 'kiosk' ? null : me.id }} onClose={close} />}
+      {panel?.name === 'event' && <EventSheet event={{ title: panel.title, starts_on: today(), assignee_id: selfId(me) }} onClose={close} />}
       {panel?.name === 'work' && <WorkForm start={{ ...blankWork, title: panel.title }} onClose={close} />}
       {task && <TaskSheet task={task} onClose={close} />}
     </>

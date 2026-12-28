@@ -5,6 +5,7 @@ import { useHome } from '../lib/store'
 import type { ShoppingItem } from '../lib/types'
 import { previous } from '../lib/undo'
 import { AddForm } from './AddForm'
+import { Line } from './Field'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 
@@ -119,8 +120,8 @@ function ItemSheet({ item, onClose }: { item: ShoppingItem; onClose: () => void 
           say({ text: 'Article modifié', action: { label: 'Annuler', run: () => void patchItems([item.id], previous(item, next)) } })
         }
       }}>
-        <label>Article<input value={label} maxLength={120} required pattern=".*\S.*" onChange={(e) => setLabel(e.target.value)} /></label>
-        <label>Quantité<input value={quantity} maxLength={40} placeholder="Par exemple 250 g" onChange={(e) => setQuantity(e.target.value)} /></label>
+        <label>Article<Line value={label} maxLength={120} required onValue={setLabel} /></label>
+        <label>Quantité<Line value={quantity} maxLength={40} placeholder="Par exemple 250 g" onValue={setQuantity} /></label>
         <button className="primary big">Enregistrer</button>
         <button type="button" className="danger" onClick={async () => {
           onClose()
