@@ -4,6 +4,7 @@ import { useHome, type TaskPatch } from '../lib/store'
 import { assigneeName, dueLabel, isOverdue, localDay, shortTime } from '../lib/tasks'
 import type { HomeCategory, HomeItem, Repeat, Task } from '../lib/types'
 import { previous } from '../lib/undo'
+import { Line, Lines } from './Field'
 import { Choice } from './House'
 import { Icon } from './Icon'
 import { PersonPicker } from './PersonPicker'
@@ -100,7 +101,7 @@ function TaskForm({ task, toHouse = false, onClose }: { task: Task; toHouse?: bo
   return (
     <Sheet title="Modifier la tâche" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <label>Tâche<input value={form.title} maxLength={120} required pattern=".*\S.*" onChange={(e) => set({ title: e.target.value })} /></label>
+        <label>Tâche<Line value={form.title} maxLength={120} required onValue={(title) => set({ title })} /></label>
         {!task.done_at && <Choice legend="Ranger dans" options={places} value={house} onChange={(next) => { setHouse(next); setEvery(monthsOf(form.repeat)) }} />}
         {house && <Choice legend="Rubrique" options={categories} value={category} onChange={setCategory} />}
         <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
@@ -136,7 +137,7 @@ function TaskForm({ task, toHouse = false, onClose }: { task: Task; toHouse?: bo
             </label>
           </>
         )}
-        <label>Notes<textarea rows={3} maxLength={2000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
+        <label>Notes<Lines rows={3} maxLength={2000} value={form.notes} onValue={(notes) => set({ notes })} /></label>
         <p className="hint">Visible par tout le foyer. N’écris ni mot de passe ni donnée bancaire.</p>
         <button className="primary big">{house ? 'Ranger dans Maison' : 'Enregistrer'}</button>
         <button type="button" className="danger" onClick={async () => {

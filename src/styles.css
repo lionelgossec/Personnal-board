@@ -405,15 +405,22 @@ input, select, textarea {
   background: var(--paper);
   appearance: none;
 }
-input::placeholder { color: var(--muted); }
+::placeholder { color: var(--muted); }
 select { appearance: auto; }
 textarea { padding-block: 12px; resize: vertical; }
 input[type='file'] { padding: 12px 14px; }
 input:disabled, select:disabled { opacity: 0.55; }
-.add { display: flex; gap: 8px; }
+/* Une copie invisible du texte donne sa hauteur au champ : elle doit avoir la même forme que lui. */
+.grow { display: grid; min-width: 0; font: 400 1rem/1.35 'Nunito Sans', sans-serif; }
+.grow > textarea, .grow::after { grid-area: 1 / 1; min-width: 0; }
+.grow > textarea { height: 100%; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.grow::after { content: attr(data-text) ' '; padding: 12px 14px; border: 1px solid transparent; white-space: pre-wrap; overflow-wrap: anywhere; visibility: hidden; }
+.line { display: grid; flex: 1; min-width: 0; }
+.add { display: flex; align-items: end; gap: 8px; }
 .bar { position: relative; }
-.bar input { min-height: 56px; padding: 0 124px 0 20px; border-radius: 28px; }
-.bar button { position: absolute; inset: 6px 6px 6px auto; height: 44px; min-height: 0; border-radius: 22px; }
+.bar textarea { min-height: 56px; border-radius: 28px; }
+.bar .grow > textarea, .bar .grow::after { padding: 16px 124px 16px 20px; }
+.bar button { position: absolute; inset: auto 6px 6px auto; height: 44px; min-height: 0; border-radius: 22px; }
 .bar .mic { background: var(--butter); color: var(--ink); }
 .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .pair.even { grid-template-columns: 1fr 1fr; }
@@ -454,7 +461,7 @@ input.code { text-transform: uppercase; }
 /* Ajouter : sur téléphone, au-dessus du menu, à portée de pouce. */
 .adding { display: grid; gap: 10px; }
 .fresh { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.fresh p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fresh p { overflow-wrap: anywhere; }
 .fresh .icon { margin-right: -12px; }
 .fresh .chips { grid-column: 1 / -1; }
 @media (max-width: 699px) {

@@ -36,7 +36,7 @@ test('ajoute dans le bon foyer, pour la bonne personne', async () => {
     { title: 'Cinéma', assignee_id: null, starts_on: '2099-01-06', start_time: null, end_time: null, reminder: 'hour' },
   ])
   expect((await db.as(adult, 'select title, assignee_id from tasks order by title')).rows).toEqual([
-    { title: 'Poubelles', assignee_id: await memberId(adult) }, { title: 'Ranger', assignee_id: null },
+    { title: 'Poubelles', assignee_id: await memberId(adult) }, { title: 'Ranger', assignee_id: await memberId(owner) },
   ])
   expect((await db.as(adult, 'select label, quantity from shopping_items')).rows).toEqual([{ label: 'Lait', quantity: '2' }])
   expect((await db.as(outsider, 'select 1 from events')).rowCount).toBe(0)

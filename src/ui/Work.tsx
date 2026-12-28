@@ -5,6 +5,7 @@ import { shortTime } from '../lib/tasks'
 import type { WorkItem, WorkKind } from '../lib/types'
 import { previous } from '../lib/undo'
 import { alertDays, alerts, alertText, countdown, duration, durations, isDeadline, tidyWork, workInfo, workKinds, workName, type WorkFields } from '../lib/work'
+import { Line } from './Field'
 import { Choice } from './House'
 import { Icon } from './Icon'
 import { ReminderHint } from './Reminders'
@@ -119,7 +120,7 @@ export function WorkForm({ item, start, onClose, onSave, onFocus }: {
           ...((k === 'reminder' || k === 'focus') && { due_on: form.due_on ?? today(), start_time: form.start_time ?? '09:00' }),
         })} />
         <label>{kind === 'document' ? 'Document à rendre' : kind === 'answer' ? 'Réponse à quoi, ou de qui ?' : 'Nom'}
-          <input value={form.title} maxLength={120} required pattern=".*\S.*" autoComplete="off" placeholder={`Par exemple ${examples[kind]}`} onChange={(e) => set({ title: e.target.value })} />
+          <Line value={form.title} maxLength={120} required autoComplete="off" placeholder={`Par exemple ${examples[kind]}`} onValue={(title) => set({ title })} />
         </label>
         {kind === 'answer' && <Choice legend="Dans quel sens ?" options={[[true, 'J’attends la réponse'], [false, 'Je dois répondre']]} value={form.waiting} onChange={(waiting) => set({ waiting })} />}
         <label>{kind === 'task' ? 'Date (facultatif)' : kind === 'document' ? 'À rendre le' : kind === 'answer' ? 'Date limite' : 'Date'}
@@ -133,7 +134,7 @@ export function WorkForm({ item, start, onClose, onSave, onFocus }: {
             </div>
             {backwards && refused && <p className="error" role="alert">La fin doit être après le début.</p>}
             {!form.start_time && <p className="hint">Sans heure de début, il compte pour toute la journée.</p>}
-            <label>Lieu ou lien (facultatif)<input value={form.place} maxLength={300} autoComplete="off" placeholder="Salle, adresse ou lien de visio" onChange={(e) => set({ place: e.target.value })} /></label>
+            <label>Lieu ou lien (facultatif)<Line value={form.place} maxLength={300} autoComplete="off" placeholder="Salle, adresse ou lien de visio" onValue={(place) => set({ place })} /></label>
             {/^https?:\/\/\S+$/.test(form.place.trim()) && <a className="link" href={form.place.trim()} target="_blank" rel="noreferrer">Ouvrir le lien</a>}
             <Choice legend="Alerte" options={alerts} value={form.alert} onChange={(alert) => set({ alert })} />
           </>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { dueHouse } from '../lib/house'
 import { remember, remembered } from '../lib/device'
 import { useHome } from '../lib/store'
-import { doneTasks, localDay, openTasks } from '../lib/tasks'
+import { doneTasks, localDay, openTasks, selfId } from '../lib/tasks'
 import { addDays } from '../lib/calendar'
 import { AddForm } from '../ui/AddForm'
 import { HouseTaskRow } from '../ui/House'
@@ -31,12 +31,11 @@ export function TaskLists({ compact }: { compact?: boolean }) {
   const people = members.filter((m) => m.role !== 'kiosk')
   const toOpen = tasks.find((t) => t.id === openId)
   const fresh = tasks.find((t) => t.id === freshId && !t.done_at)
-  const filters: [string | null | undefined, string][] = [
-    [undefined, 'Toutes'], ...people.map((m): [string, string] => [m.id, m.display_name]), [null, 'Nous deux'],
-  ]
+  const whom: [string | null, string][] = [...people.map((m): [string, string] => [m.id, m.display_name]), [null, 'Nous deux']]
+  const filters: [string | null | undefined, string][] = [[undefined, 'Toutes'], ...whom]
 
   async function add(title: string) {
-    const id = await addTask({ title, ...(filter ? { assignee_id: filter } : {}) })
+    const id = await addTask({ title, assignee_id: filter === undefined ? selfId(me) : filter })
     if (id && me.role !== 'kiosk') setFreshId(id)
     return id
   }
@@ -61,9 +60,9 @@ export function TaskLists({ compact }: { compact?: boolean }) {
                   onClick={() => patchTask(fresh.id, { due_on: fresh.due_on === due_on ? null : due_on })}>{name}</button>
               ))}
               <button type="button" onClick={() => { setToHouse(true); setOpenId(fresh.id); setFreshId(null) }}>Maison…</button>
-              {people.map((m) => (
-                <button type="button" key={m.id} aria-pressed={fresh.assignee_id === m.id} disabled={!online}
-                  onClick={() => patchTask(fresh.id, { assignee_id: fresh.assignee_id === m.id ? null : m.id })}>{m.display_name}</button>
+              {whom.map(([id, name]) => (
+                <button type="button" key={name + id} aria-pressed={fresh.assignee_id === id} disabled={!online}
+                  onClick={() => patchTask(fresh.id, { assignee_id: id })}>{name}</button>
               ))}
               <button type="button" onClick={() => { setOpenId(fresh.id); setFreshId(null) }}>Plus…</button>
             </div>

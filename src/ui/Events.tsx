@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { eventHour, longDay, weekday } from '../lib/calendar'
 import { useHome, type EventPatch, type NewEvent } from '../lib/store'
-import { shortTime } from '../lib/tasks'
+import { selfId, shortTime } from '../lib/tasks'
 import type { Event, Reminder } from '../lib/types'
 import { previous } from '../lib/undo'
+import { Line } from './Field'
 import { PersonPicker } from './PersonPicker'
 import { ReminderHint } from './Reminders'
 import { Sheet } from './Sheet'
@@ -35,9 +36,9 @@ export type EventDraft = NewEvent & { id?: string; /** Le jour touché, pour un 
 
 /** Création, modification, ou correction d'une proposition de l'assistant (`onSave`). */
 export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onClose: () => void; onSave?: (event: NewEvent) => void }) {
-  const { addEvent, patchEvent, say, holidays } = useHome()
+  const { me, addEvent, patchEvent, say, holidays } = useHome()
   const [form, setForm] = useState({
-    title: event.title, assignee_id: event.assignee_id ?? null, starts_on: event.starts_on,
+    title: event.title, assignee_id: event.assignee_id === undefined ? selfId(me) : event.assignee_id, starts_on: event.starts_on,
     start_time: event.start_time ? shortTime(event.start_time) : '',
     end_time: event.end_time ? shortTime(event.end_time) : '',
     reminder: event.reminder ?? ('hour' as Reminder),
@@ -92,7 +93,7 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
   return (
     <Sheet title={event.id ? 'Modifier le rendez-vous' : onSave ? 'Corriger le rendez-vous' : 'Nouveau rendez-vous'} onClose={onClose} typing={!event.id && !onSave}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <label>Rendez-vous<input value={form.title} maxLength={120} required pattern=".*\S.*" placeholder="Par exemple Coiffeur" autoComplete="off" onChange={(e) => set({ title: e.target.value })} /></label>
+        <label>Rendez-vous<Line value={form.title} maxLength={120} required placeholder="Par exemple Coiffeur" autoComplete="off" onValue={(title) => set({ title })} /></label>
         <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
         <label>{weekly ? 'À partir du' : 'Date'}<input type="date" required value={form.starts_on} onChange={(e) => set({ starts_on: e.target.value })} /></label>
         <div className="pair even">

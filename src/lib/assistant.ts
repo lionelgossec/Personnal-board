@@ -1,7 +1,7 @@
 import { longDay } from './calendar'
 import { itemKey } from './meals'
 import type { NewEvent, NewItem, TaskPatch } from './store'
-import { dayLabel } from './tasks'
+import { dayLabel, selfId } from './tasks'
 import type { Member, WorkItem } from './types'
 import { alertDays, blankWork, duration, isDeadline, workName, type WorkFields } from './work'
 
@@ -24,13 +24,13 @@ export type Proposal =
   | { kind: 'event'; event: NewEvent }
   | { kind: 'task'; task: TaskPatch & { title: string } }
 
-/** Le serveur rend « moi », « nous » ou un prénom : les membres ne lui sont pas transmis. */
-function whose(person: string, fallback: string | null, me: Member, members: Member[]) {
+/** Le serveur rend « moi », « nous » ou un prénom : les membres ne lui sont pas transmis. Sans précision, c'est pour la personne qui parle. */
+function whose(person: string, me: Member, members: Member[]) {
   const adults = members.filter((m) => m.role !== 'kiosk')
   const key = itemKey(person)
-  if (key === 'moi') return me.role === 'kiosk' ? null : me.id
+  if (key === 'moi') return selfId(me)
   if (key === 'nou' || key === 'nous') return null
-  return adults.find((m) => itemKey(m.display_name) === key)?.id ?? fallback
+  return adults.find((m) => itemKey(m.display_name) === key)?.id ?? selfId(me)
 }
 
 export function toProposals(heard: Heard[], me: Member, members: Member[]): Proposal[] {
@@ -42,14 +42,13 @@ export function toProposals(heard: Heard[], me: Member, members: Member[]): Prop
         kind: 'event',
         event: {
           title: h.title, starts_on: h.date!, start_time: h.time, end_time: h.end_time, reminder: 'hour',
-          // Sans précision, un rendez-vous est pour la personne qui parle.
-          assignee_id: whose(h.person, me.role === 'kiosk' ? null : me.id, me, members),
+          assignee_id: whose(h.person, me, members),
         },
       })
     } else if (h.kind === 'task') {
       proposals.push({
         kind: 'task',
-        task: { title: h.title, due_on: h.date, due_time: h.time, assignee_id: whose(h.person, null, me, members) },
+        task: { title: h.title, due_on: h.date, due_time: h.time, assignee_id: whose(h.person, me, members) },
       })
     }
   }
