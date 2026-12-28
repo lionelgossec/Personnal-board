@@ -855,9 +855,14 @@ try {
     await phone.go('travail')
     await page.getByText('Visible par toi seul').waitFor()
     const add = async (kind, title, date) => {
+      // Une seule barre : le micro laisse sa place à « Ajouter » dès qu'on écrit, et la fiche s'ouvre déjà nommée.
+      await phone.button('Parler').waitFor()
+      await page.getByRole('textbox', { name: 'Ajouter au travail' }).fill(title)
+      assert.equal(await phone.button('Parler').count(), 0)
+      if (kind === 'À rendre') await phone.shot('40-travail-barre')
       await phone.button('Ajouter').click()
       await sheet.getByRole('button', { name: kind, exact: true }).click()
-      await sheet.getByLabel(kind === 'À rendre' ? 'Document à rendre' : kind === 'Réponse' ? 'Réponse à quoi, ou de qui ?' : 'Nom').fill(title)
+      assert.equal(await sheet.getByLabel(kind === 'À rendre' ? 'Document à rendre' : kind === 'Réponse' ? 'Réponse à quoi, ou de qui ?' : 'Nom').inputValue(), title)
       if (date !== undefined) await sheet.locator('input[type=date]').fill(date)
     }
     const save = async () => {

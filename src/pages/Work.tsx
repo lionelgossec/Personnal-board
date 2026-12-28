@@ -7,7 +7,7 @@ import { blankWork, inText, sortWork, suggest, type WorkFields } from '../lib/wo
 import { Dock } from '../ui/Dock'
 import { FocusSheet, FocusTile, useFocus } from '../ui/Focus'
 import { Icon } from '../ui/Icon'
-import { WorkVoiceButton } from '../ui/Voice'
+import { WorkBar } from '../ui/Voice'
 import { TileHead, WorkForm, WorkRow } from '../ui/Work'
 
 /** Une proposition à la fois. Un refus est retenu sur l'appareil. */
@@ -81,12 +81,7 @@ export function Work() {
   const close = () => setPanel(null)
   return (
     <>
-      <Dock>
-        <div className="pair even">
-          <button className="primary big" disabled={!online} onClick={() => setPanel(blankWork)}>Ajouter</button>
-          <WorkVoiceButton />
-        </div>
-      </Dock>
+      <Dock><WorkBar onAdd={(title) => setPanel({ ...blankWork, title })} /></Dock>
       <FocusTile focus={timer} onOpen={() => setPanel('focus')} onAdd={() => setPanel({ ...blankWork, kind: 'focus', due_on: today(), start_time: '09:00' })}>
         {focus.length > 0 && <ul className="rows" aria-label="Concentrations prévues">{focus.slice(0, 3).map((i) => <WorkRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>}
       </FocusTile>

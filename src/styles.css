@@ -411,6 +411,10 @@ textarea { padding-block: 12px; resize: vertical; }
 input[type='file'] { padding: 12px 14px; }
 input:disabled, select:disabled { opacity: 0.55; }
 .add { display: flex; gap: 8px; }
+.bar { position: relative; }
+.bar input { min-height: 56px; padding: 0 124px 0 20px; border-radius: 28px; }
+.bar button { position: absolute; inset: 6px 6px 6px auto; height: 44px; min-height: 0; border-radius: 22px; }
+.bar .mic { background: var(--butter); color: var(--ink); }
 .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .pair.even { grid-template-columns: 1fr 1fr; }
 .switch { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
