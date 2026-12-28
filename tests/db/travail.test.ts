@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createDatabase, type Database } from './database'
 
@@ -142,4 +143,21 @@ test('sauvegarde : tout revient, liens compris ; une ancienne sauvegarde n’y t
   await db.pool.query(`update work_items set deleted_at = now() - interval '31 days' where id = $1`, [report])
   await db.pool.query('select private.purge_trash()')
   expect((await read()).find((r) => r.title === 'Écrire')!.target_id).toBe(null)
+})
+
+test('le réveil régulier du serveur part aussi pour une alerte de travail seule', async () => {
+  // Remplace l'envoi réseau de Supabase par un simple compteur.
+  await db.pool.query(`create publication supabase_realtime; create schema net; create table net.calls (url text);
+    create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as
+    $$ insert into net.calls values (url) returning 1::bigint $$`)
+  await db.pool.query(await readFile('supabase/migrations/20261228160100_travail_supabase.sql', 'utf8'))
+  const calls = async () => {
+    await db.pool.query('select private.call_reminders()')
+    return (await db.pool.query('select 1 from net.calls')).rowCount
+  }
+  expect(await calls()).toBe(0)
+  const id = await add({ kind: 'reminder', due_on: '2099-01-01', start_time: '12:00' })
+  await db.pool.query(`update work_items w set due_set_at = now() - interval '1 day', due_on = l.t::date, start_time = l.t::time
+    from (select (now() - interval '2 minutes') at time zone 'Europe/Paris' as t) l where w.id = $1`, [id])
+  expect(await calls()).toBe(1)
 })
