@@ -25,12 +25,12 @@ export async function createDatabase(name: string) {
     if (!sql.startsWith('-- Propre à Supabase')) await pool.query(sql)
   }
 
-  async function as(user: string | null, sql: string, values: unknown[] = [], role = 'authenticated') {
+  async function as(user: string | { sub: string; client_id?: string } | null, sql: string, values: unknown[] = [], role = 'authenticated') {
     const client = await pool.connect()
     try {
       await client.query('begin')
       await client.query(`select set_config('request.jwt.claims', $1, true)`, [
-        JSON.stringify(user ? { sub: user } : {}),
+        JSON.stringify(typeof user === 'string' ? { sub: user } : user ?? {}),
       ])
       await client.query(`set local role ${role}`)
       const result = await client.query(sql, values)

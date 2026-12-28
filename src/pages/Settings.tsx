@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { callFunction, run, supabase } from '../lib/api'
 import type { Backup } from '../lib/backup'
+import { CLAUDE_URL, claudeGrants, revokeClaude } from '../lib/claude'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import { useHome } from '../lib/store'
 import type { Role } from '../lib/types'
@@ -20,6 +21,7 @@ export function Settings() {
       {me.role !== 'kiosk' && <Trash />}
       {me.role === 'owner' && <BackupSection />}
       {me.role === 'owner' && <VoiceUsage />}
+      {me.role !== 'kiosk' && <Claude />}
       <section className="card">
         <h2>Cet appareil</h2>
         <p>{me.role === 'kiosk' ? 'Accès Foyer : cocher et ajouter.' : `Connecté en tant que ${me.display_name}.`}</p>
@@ -49,6 +51,30 @@ function VoiceUsage() {
     <section className="card">
       <h2>Assistant vocal</h2>
       <p>{spent === null ? 'Chargement…' : `${spent.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} $ utilisés ce mois-ci, sur 5 $ maximum.`}</p>
+    </section>
+  )
+}
+
+function Claude() {
+  const { attempt, say } = useHome()
+  const [grants, setGrants] = useState<Awaited<ReturnType<typeof claudeGrants>>>([])
+  const load = useCallback(() => void claudeGrants().then(setGrants, console.error), [])
+  useEffect(load, [load])
+  return (
+    <section className="card">
+      <h2>Claude</h2>
+      {grants.length ? (
+        <>
+          <p>Connecté. Dis par exemple à Claude « Ajoute du lait dans Mon Assistant ». Il peut ajouter, jamais lire.</p>
+          <button className="quiet" onClick={() => attempt(() => revokeClaude(grants)).then(load)}>Déconnecter Claude</button>
+        </>
+      ) : (
+        <>
+          <p>Ajoute des rendez-vous, des tâches et des courses en parlant à Claude. Dans Claude, ajoute un connecteur personnalisé avec cette adresse :</p>
+          <p className="code address">{CLAUDE_URL}</p>
+          <button className="soft" onClick={() => navigator.clipboard.writeText(CLAUDE_URL).then(() => say('Adresse copiée'), () => say('La copie est bloquée par le navigateur'))}>Copier l’adresse</button>
+        </>
+      )}
     </section>
   )
 }

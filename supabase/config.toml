@@ -14,5 +14,15 @@ verify_jwt = false
 [functions.assistant]
 verify_jwt = false
 
+[functions.claude]
+verify_jwt = false
+
 [auth]
 enable_signup = false
+site_url = "https://lionelgossec.github.io"
+
+# Connexion de Claude : l'écran d'accord est l'application elle-même.
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/Personnal-board/"
+allow_dynamic_registration = true

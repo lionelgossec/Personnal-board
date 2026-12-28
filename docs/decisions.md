@@ -17,4 +17,6 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-27 | Rappel de rendez-vous : une heure avant, ou la veille à 18 h ; 8 h pour une journée entière | Réutilise les notifications du lot 1 | Aucun rappel si le rendez-vous est saisi après l'heure du rappel |
 | 2026-12-27 | L'accès Foyer ajoute des rendez-vous, sans toucher aux menus ni aux recettes | Même règle que pour les courses et les tâches | Contrôlé par la base |
 | 2026-12-27 | L'assistant ne reçoit aucune donnée du foyer, pas même les prénoms | Données de santé jamais envoyées à OpenAI | L'application retrouve elle-même la personne à partir du prénom dicté |
-| 2026-12-27 | Plafond de 5 $ tenu dans la base, avec réserve avant chaque appel | Tient même avec des demandes simultanées | Un appel en échec compte au prix maximal (0,03 $) |
+| 2026-12-27 | Plafond de 5 $ tenu dans la base, avec réserve avant chaque appel | Tient même avec des demandes simultanées | Un appel sans réponse compte au prix maximal (0,03 $) ; un refus d'OpenAI ne compte pas |
+| 2026-12-28 | Claude ajoute, sans jamais lire : son jeton est traité par la base comme celui d'un inconnu | Le jeton désigne un membre du foyer et ouvrirait sinon toutes les listes | Seule la fonction `claude` écrit, par `add_from_claude` |
+| 2026-12-28 | L'écran d'accord n'accepte que les adresses de Claude | L'enregistrement automatique des applications est ouvert à tous | Un autre assistant demanderait un changement de code |
