@@ -20,7 +20,7 @@ const github = await generateKeyPair('RS256')
 const received = []
 let pushStatus = 201
 // Faux OpenAI : note ce qui lui est envoyé et répond ce que l'essai a préparé.
-const openai = { calls: [], said: '', items: [], refuse: '' }
+const openai = { calls: [], said: '', items: [], recipes: null, refuse: '' }
 const outside = createServer(async (req, res) => {
   if (req.url === '/jwks') return res.end(JSON.stringify({ keys: [{ ...(await exportJWK(github.publicKey)), kid: 'k', alg: 'RS256' }] }))
   const chunks = []
@@ -36,7 +36,7 @@ const outside = createServer(async (req, res) => {
     return res.end(JSON.stringify(req.url.endsWith('transcriptions')
       ? { text: openai.said, usage: { type: 'duration', seconds: 4 } }
       : {
-        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ items: openai.items }) }] }],
+        output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(openai.recipes ? { recipes: openai.recipes } : { items: openai.items }) }] }],
         usage: { input_tokens: 500, output_tokens: 100 },
       }))
   }
@@ -402,6 +402,105 @@ try {
     await db.pool.query('update private.ai_usage set spent = 420000')
     await phone.go('reglages')
     await phone.page.getByText('0,42 $ utilisés ce mois-ci').waitFor()
+  })
+
+  await step('repas sans recette : par son IA, réponse collée, puis IA intégrée', async () => {
+    const page = phone.page
+    await phone.context.route(/^https:\/\/(claude\.ai|chatgpt\.com|gemini\.google\.com)/, (route) => route.fulfill({ body: 'Autre IA' }))
+    const write = async (weekday, text) => {
+      await page.locator('.meals .row', { hasText: weekday }).click()
+      await page.getByLabel('Écrire un repas').fill(text)
+      await phone.button('OK').click()
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+    }
+    const evening = (weekday) => page.locator('.meals .row', { hasText: weekday })
+    await phone.go('repas')
+    for (let i = 0; i < 2; i++) await phone.button('Semaine suivante').click()
+    await write('Lundi', 'carbo')
+    await write('Mardi', 'Curry de poulet')
+    await write('Mercredi', 'Restaurant')
+    await evening('Lundi').getByText('Recette à créer').waitFor()
+    await evening('Mercredi').getByText('Rien à acheter').waitFor()
+    await phone.shot('30-repas-sans-recette')
+
+    // Une autre IA : le texte part dans le presse-papiers, la réponse revient collée.
+    await phone.button('Préparer les courses').click()
+    await phone.shot('31-ton-ia')
+    await phone.button('ChatGPT').click()
+    await phone.button('6').click()
+    const opened = phone.context.waitForEvent('page')
+    await phone.button('Copier et ouvrir ChatGPT').click()
+    const other = await opened
+    assert.match(other.url(), /chatgpt\.com/)
+    await other.close()
+    await page.bringToFront()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    assert.match(copied, /pour 6 personnes/)
+    assert.match(copied, /Restaurant \(rien à acheter\)/)
+    const [, dd, mm] = copied.match(/Lundi (\d+)\S* (\S+) \d{4} : carbo/)
+    const month = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'].indexOf(mm) + 1
+    await page.getByLabel('Réponse de l’IA').fill(`Voici !\n\n**REPAS ${dd}/${month} : Pâtes carbonara**\n**INGRÉDIENTS :**\n- 600 g pâtes\n- 6 œufs\n**PRÉPARATION :**\n1. Cuire.`)
+    await phone.shot('32-reponse')
+    await phone.button('Lire les recettes').click()
+    await page.getByText('Ça te va ?').waitFor()
+    await phone.button('Corriger').click()
+    await page.getByLabel('Nom').fill('Carbonara maison')
+    await phone.button('Enregistrer').click()
+    await phone.button('Voir').click()
+    await phone.shot('33-relire')
+    await phone.button('Garder et voir les courses').click()
+    await page.getByRole('dialog').locator('.row', { hasText: 'Pâtes' }).waitFor()
+    await phone.shot('34-courses')
+    await phone.button('Annuler').click()
+    assert.match(await evening('Lundi').innerText(), /Carbonara maison\s+Recette prête/)
+
+    // L'IA intégrée, en second choix : seuls les noms des repas et le nombre de personnes partent.
+    Object.assign(openai, { calls: [], recipes: [{ number: 1, name: 'Curry', ingredients: ['600 g poulet', 'Curry'], instructions: 'Mijoter.' }] })
+    await phone.button('Préparer les courses').click()
+    assert.equal(await phone.button('ChatGPT').getAttribute('aria-pressed'), 'true')
+    await phone.button('Continuer sans ces recettes').waitFor()
+    await phone.button('Utiliser l’IA intégrée').click()
+    await phone.shot('35-ia-integree')
+    await phone.button('Écrire 1 recette').click()
+    await phone.button('Garder et voir les courses').click()
+    await page.getByRole('dialog').locator('.row', { hasText: 'Poulet' }).waitFor()
+    await phone.button('Annuler').click()
+    const sent = JSON.parse(openai.calls[0].body)
+    assert.equal(sent.input[1].content, '1. Curry de poulet')
+    assert.doesNotMatch(JSON.stringify(sent), /Alix|Camille|Noa|carbo/i)
+    openai.recipes = null
+
+    // Claude : la recette arrive seule pendant que le panneau est ouvert.
+    await write('Jeudi', 'Chili')
+    await phone.button('Préparer les courses').click()
+    await phone.button('Claude').click()
+    const tab = phone.context.waitForEvent('page')
+    await phone.button('Copier et ouvrir Claude').click()
+    await (await tab).close()
+    await page.bringToFront()
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /avec le connecteur/)
+    await page.getByText('Colle-le dans Claude').waitFor()
+    await phone.shot('36-attente-claude')
+    const { rows: [thursday] } = await db.pool.query(`select day::text from meals where label = 'Chili'`)
+    const alix = (await db.pool.query(`select id from auth.users where email = 'alix@example.com'`)).rows[0].id
+    await fetch(`${backend.url}/functions/v1/claude`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-06-18', Authorization: `Bearer ${token(alix, { client_id: 'client-claude' })}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ajouter', arguments: { items: [
+        { kind: 'recipe', title: 'Chili doux', date: thursday.day, ingredients: ['500 g haricots rouges'] },
+        { kind: 'shopping', title: 'Haricots rouges', quantity: '500 g' },
+      ] } } }),
+    })
+    await phone.wake()
+    await page.getByText('C’est arrivé').waitFor()
+    await phone.button('Voir les courses').click()
+    await page.locator('.row', { hasText: 'Haricots rouges' }).waitFor()
+    await phone.go('repas')
+    for (let i = 0; i < 2; i++) await phone.button('Semaine suivante').click()
+    await evening('Jeudi').click()
+    await phone.button('Voir la recette').click()
+    assert.equal(await page.getByLabel('Ingrédients').inputValue(), '500 g haricots rouges')
+    await phone.button('Annuler').click()
   })
 
   await step('Claude : accord donné dans l’application, puis ajout sans rien lire', async () => {

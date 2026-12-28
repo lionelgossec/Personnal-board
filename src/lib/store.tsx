@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchSnapshot, OfflineError, onRemoteChange, run, SESSION_KEY, supabase, type Snapshot } from './api'
+import { AI_KEY, type Draft } from './recipes'
 import { dayLabel } from './tasks'
 import type { Event, Meal, Recipe, ShoppingItem, Task } from './types'
 
@@ -62,6 +63,8 @@ type Store = {
   addRecipe: (recipe: Pick<Recipe, 'name' | 'ingredients' | 'instructions'>) => Promise<boolean>
   patchRecipe: (id: string, patch: RecipePatch) => Promise<boolean>
   setMeal: (meal: Meal) => Promise<boolean>
+  /** Garde des recettes et place chacune à son soir. */
+  keepRecipes: (drafts: Draft[]) => Promise<boolean>
   signOut: () => Promise<void>
 }
 
@@ -102,6 +105,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     generation.current++
     user.current = null
     localStorage.removeItem(CACHE_KEY)
+    localStorage.removeItem(AI_KEY)
     setUserId(null)
     setLoaded(false)
     setSyncedAt(null)
@@ -302,6 +306,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           (s) => ({ ...s, meals: [...s.meals.filter((m) => m.day !== meal.day), meal] }),
           () => run(supabase.from('meals').upsert(meal, { onConflict: 'household_id,day' })),
         ),
+
+      keepRecipes(drafts: Draft[]) {
+        const rows = drafts.map(({ id, name, ingredients, instructions }) => ({ id, name, ingredients, instructions }))
+        const planned = drafts.flatMap(({ id, day, name }) => (day ? [{ day, recipe_id: id, label: name }] : []))
+        const created_at = new Date().toISOString()
+        return optimistic(
+          (s) => ({
+            ...s,
+            recipes: [...s.recipes, ...rows.map((r) => ({ ...r, created_at, deleted_at: null }))],
+            meals: [...s.meals.filter((m) => !planned.some((p) => p.day === m.day)), ...planned],
+          }),
+          async () => {
+            // Si la suite échoue, un nouvel essai ne crée pas les recettes deux fois.
+            await run(supabase.from('recipes').upsert(rows, { onConflict: 'id', ignoreDuplicates: true }))
+            if (planned.length) await run(supabase.from('meals').upsert(planned, { onConflict: 'household_id,day' }))
+          },
+        )
+      },
 
       async addTask(fields: TaskPatch & { title: string }) {
         const id = crypto.randomUUID()

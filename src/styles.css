@@ -199,6 +199,7 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .proposal > div { display: flex; gap: 8px; margin: 4px 0 -8px -8px; }
 
 /* Agenda et repas */
+.lines { margin-top: 8px; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
 .hour { width: 66px; flex-shrink: 0; font: 700 17px/22px var(--title); }
 .period { display: flex; justify-content: space-between; align-items: center; margin-block: -4px; }
 .chips .ghost { background: none; color: var(--green); }
