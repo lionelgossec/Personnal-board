@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { eventsOn, today } from '../lib/calendar'
 import { useReserved } from '../lib/device'
 import { dueHouse } from '../lib/house'
@@ -22,18 +22,19 @@ function TodayCard() {
   const { events, holidays, loaded, online } = useHome()
   const [editing, setEditing] = useState<EventDraft | null>(null)
   const day = today()
+  const now = new Date().toTimeString().slice(0, 5)
   const list = eventsOn(events, day, holidays)
   const reserved = useReserved('agenda', loaded, 110)
   return (
-    <section className="card" {...reserved}>
+    <section className="card today" {...reserved}>
       <header className="card-head">
         <h2>Aujourd’hui</h2>
-        <a href="#/agenda">Tout voir<span className="unseen"> : agenda</span></a>
+        <a href="#/agenda">Tout voir{list.length > 0 && ` (${list.length})`}<span className="unseen"> : agenda</span></a>
       </header>
       {!loaded
         ? <p className="empty">{online ? 'Chargement…' : 'L’agenda reviendra avec le réseau.'}</p>
         : list.length
-          ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} onEdit={(event) => setEditing({ ...event, day })} />)}</ul>
+          ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} past={(e.end_time ?? e.start_time ?? '24') < now} onEdit={(event) => setEditing({ ...event, day })} />)}</ul>
           : <p className="empty">Rien de prévu.</p>}
       {editing && <EventSheet event={editing} onClose={() => setEditing(null)} />}
     </section>
@@ -41,6 +42,43 @@ function TodayCard() {
 }
 
 type Todo = { late: boolean; house: HomeItem } | { late: boolean; task: Task }
+
+/**
+ * Tient l'accueil du téléphone dans l'écran : retire des lignes tant que le bas passe sous le menu.
+ * La liste la plus longue cède d'abord, à égalité les tâches ; chacune garde une ligne, et « Tout voir (n) » dit le total.
+ * Aux rendez-vous, ceux qui sont passés partent en premier.
+ */
+function useFit() {
+  const page = useRef<HTMLDivElement>(null)
+  const below = useRef<HTMLDivElement>(null)
+  const fit = useRef(() => {
+    const menu = document.querySelector('nav')
+    // Un panneau peut être ouvert depuis une ligne : ne pas la retirer sous lui.
+    if (!page.current || !below.current || !menu || document.querySelector('dialog[open]')) return
+    const [events, tasks] = ['.today', '.todo'].map((list) => [...page.current!.querySelectorAll<HTMLElement>(`${list} .rows > li`)])
+    for (const row of [...events, ...tasks]) row.hidden = false
+    const past = events.filter((row) => row.classList.contains('past'))
+    const leaving = [...past, ...events.filter((row) => !past.includes(row)).reverse()]
+    const room = menu.getBoundingClientRect().top - 10
+    while (below.current.getBoundingClientRect().bottom + scrollY > room && Math.max(leaving.length, tasks.length) > 1) {
+      const row = leaving.length > tasks.length ? leaving.shift()! : tasks.pop()!
+      row.hidden = true
+    }
+  }).current
+  useLayoutEffect(fit)
+  // Le reste change de taille tout seul : météo reçue, carte des rappels, police chargée, écran tourné.
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(fit)
+    observer.observe(below.current!)
+    window.addEventListener('resize', fit)
+    document.fonts.ready.then(fit)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', fit)
+    }
+  }, [fit])
+  return { page, below }
+}
 
 /** Quatre lignes au plus. Les retards n'en prennent que deux s'il y a de quoi remplir le reste. */
 function shortList(house: HomeItem[], open: Task[]) {
@@ -53,11 +91,12 @@ function shortList(house: HomeItem[], open: Task[]) {
   return [...late, ...rest.slice(0, 4 - late.length)]
 }
 
-/** Téléphone : l'essentiel, puis « Tout voir ». */
+/** Téléphone : l'essentiel sans défiler, puis « Tout voir ». */
 export function PhoneHome() {
   const { tasks, homeItems, loaded, items, meals, recipes, online } = useHome()
   const [openId, setOpenId] = useState<string | null>(null)
-  const reserved = useReserved('taches', loaded, 290)
+  const reserved = useReserved('taches', loaded, 200)
+  const { page, below } = useFit()
   const house = dueHouse(homeItems)
   const open = openTasks(tasks)
   const count = house.length + open.length
@@ -67,10 +106,10 @@ export function PhoneHome() {
   const recipe = recipes.find((r) => r.id === meal?.recipe_id)
   const opened = tasks.find((t) => t.id === openId)
   return (
-    <>
+    <div className="fit" ref={page}>
       <VoiceButton />
       <TodayCard />
-      <section className="card" {...reserved}>
+      <section className="card todo" {...reserved}>
         <header className="card-head">
           <h2>À faire</h2>
           <a href="#/taches">Tout voir{count > 0 && ` (${count})`}<span className="unseen"> : tâches</span></a>
@@ -87,23 +126,25 @@ export function PhoneHome() {
             )
             : <p className="empty">Rien à faire. <a href="#/taches">Ajouter une tâche</a></p>}
       </section>
-      <ReminderCard />
-      <div className="tiles">
-        <a className="tile peach" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
-          <span>Ce soir</span>
-          <strong>{loaded ? tonight || 'À choisir' : '…'}</strong>
-          <span className="clip">{recipe ? 'Voir la recette' : 'Voir la semaine'}</span>
-        </a>
-        <a className="tile" href="#/courses">
-          <span>Courses</span>
-          <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
-          <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>
-        </a>
-        <WeatherTile />
-        <HouseTile />
+      <div className="below" ref={below}>
+        <ReminderCard />
+        <div className="tiles">
+          <a className="tile peach" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
+            <span>Ce soir</span>
+            <strong>{loaded ? tonight || 'À choisir' : '…'}</strong>
+            <span className="clip">{recipe ? 'Voir la recette' : 'Voir la semaine'}</span>
+          </a>
+          <a className="tile" href="#/courses">
+            <span>Courses</span>
+            <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
+            <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>
+          </a>
+          <WeatherTile />
+          <HouseTile />
+        </div>
       </div>
       {opened && <TaskSheet key={opened.id} task={opened} onClose={() => setOpenId(null)} />}
-    </>
+    </div>
   )
 }
 

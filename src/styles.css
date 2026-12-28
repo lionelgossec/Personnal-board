@@ -253,6 +253,21 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 700
 .proposal .muted { font-size: 0.9375rem; color: var(--muted); }
 .proposal > div { display: flex; gap: 8px; margin: 4px 0 -8px -8px; }
 
+/* Accueil du téléphone : tout tient dans l'écran (voir useFit). */
+.shell > main:has(> .fit) { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(var(--bar) + var(--message) + 10px); }
+.fit, .below { display: grid; gap: 10px; }
+.fit > *, .below > * { min-width: 0; }
+.fit .voice { padding: 10px 14px; border-radius: 22px; }
+.fit .voice .mic { width: 44px; height: 44px; }
+.fit .card { gap: 6px; padding: 10px 16px; }
+.fit .rows li[hidden] { display: none; }
+.fit .rows li:nth-child(1 of :not([hidden])) { border-top: 0; }
+.fit .empty { padding: 4px 0; }
+.fit .notice { padding: 10px 14px; }
+.fit .notice p { display: none; }
+.fit .tiles { gap: 10px; }
+.fit .tiles .tile { min-height: 0; gap: 2px; padding: 10px 14px; }
+
 /* Agenda et repas */
 .lines { margin-top: 8px; font-size: 0.9375rem; white-space: pre-line; overflow-wrap: anywhere; }
 .hour { width: 66px; flex-shrink: 0; font: 700 1.0625rem/1.375rem var(--title); }

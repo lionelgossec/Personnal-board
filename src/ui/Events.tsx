@@ -9,10 +9,10 @@ import { ReminderHint } from './Reminders'
 import { Sheet } from './Sheet'
 import { Who } from './Who'
 
-export function EventRow({ event, onEdit }: { event: Event; onEdit: (event: Event) => void }) {
+export function EventRow({ event, past, onEdit }: { event: Event; /** Déjà fini : l'accueil le retire en premier s'il manque de place. */ past?: boolean; onEdit: (event: Event) => void }) {
   const { members, me, online } = useHome()
   return (
-    <li>
+    <li className={past ? 'past' : undefined}>
       <button className="row" disabled={!online || me.role === 'kiosk'} onClick={() => onEdit(event)}>
         <span className="hour">{eventHour(event)}</span>
         <span className="label">
