@@ -8,7 +8,7 @@ const CACHE_KEY = 'mon-assistant-courses'
 type Cache = { snapshot: Snapshot; at: number }
 
 // Seules les courses sont lisibles sans réseau : le reste ne reste pas sur l'appareil.
-const notCached = { tasks: [], events: [], recipes: [], meals: [] }
+const notCached = { tasks: [], events: [], recipes: [], meals: [], holidays: [] }
 
 function readCache(): Cache | null {
   try {
@@ -35,7 +35,7 @@ export type TaskPatch = Partial<
   Pick<Task, 'title' | 'notes' | 'assignee_id' | 'priority' | 'due_on' | 'due_time' | 'repeat' | 'done_at' | 'last_done_at' | 'deleted_at'>
 >
 
-export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'starts_on' | 'start_time' | 'end_time' | 'reminder' | 'deleted_at'>>
+export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'starts_on' | 'start_time' | 'end_time' | 'reminder' | 'repeat' | 'repeat_until' | 'skip_holidays' | 'skipped_on' | 'deleted_at'>>
 export type NewEvent = EventPatch & Pick<Event, 'title' | 'starts_on'>
 export type RecipePatch = Partial<Pick<Recipe, 'name' | 'ingredients' | 'instructions' | 'deleted_at'>>
 export type NewItem = Pick<ShoppingItem, 'label' | 'quantity'>
@@ -262,6 +262,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const id = crypto.randomUUID()
         const blank = {
           assignee_id: null, start_time: null, end_time: null, reminder: 'none' as const,
+          repeat: 'none' as const, repeat_until: null, skip_holidays: false, skipped_on: [],
           created_at: new Date().toISOString(), deleted_at: null,
         }
         return optimistic(

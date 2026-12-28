@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel } from '@supabase/supabase-js'
-import type { Event, Household, Meal, Member, Recipe, ShoppingItem, Task } from './types'
+import type { Event, Holiday, Household, Meal, Member, Recipe, ShoppingItem, Task } from './types'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string
 const key = import.meta.env.VITE_SUPABASE_KEY as string
@@ -62,13 +62,14 @@ export type Snapshot = {
   events: Event[]
   recipes: Recipe[]
   meals: Meal[]
+  holidays: Holiday[]
 }
 
 /** Tout ce que l'accueil affiche. `null` : ce compte n'appartient plus à un foyer. */
 export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
   const recent = new Date(Date.now() - 14 * 86_400_000).toISOString()
   const lastYear = new Date(Date.now() - 366 * 86_400_000).toISOString().slice(0, 10)
-  const [households, members, items, tasks, events, recipes, meals] = await Promise.all([
+  const [households, members, items, tasks, events, recipes, meals, holidays] = await Promise.all([
     run(supabase.from('households').select('id, name, backup_public_key, last_backup_at')),
     run(supabase.from('members').select('id, user_id, display_name, role').order('created_at')),
     run(supabase.from('shopping_items').select('*').is('deleted_at', null)),
@@ -76,9 +77,11 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
       supabase.from('tasks').select('*').is('deleted_at', null)
         .or(`done_at.is.null,done_at.gt.${recent}`),
     ),
-    run(supabase.from('events').select('*').is('deleted_at', null).gt('starts_on', lastYear)),
+    run(supabase.from('events').select('*').is('deleted_at', null)
+      .or(`starts_on.gt.${lastYear},repeat.eq.weekly`)),
     run(supabase.from('recipes').select('*').is('deleted_at', null)),
     run(supabase.from('meals').select('day, recipe_id, label').gt('day', lastYear)),
+    run(supabase.from('school_holidays').select('starts_on, ends_on')),
   ])
   const me = (members as Member[]).find((m) => m.user_id === userId)
   if (!me || !households?.[0]) return null
@@ -91,6 +94,7 @@ export async function fetchSnapshot(userId: string): Promise<Snapshot | null> {
     events: events as Event[],
     recipes: recipes as Recipe[],
     meals: meals as Meal[],
+    holidays: holidays as Holiday[],
   }
 }
 

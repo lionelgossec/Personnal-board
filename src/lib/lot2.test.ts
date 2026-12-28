@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { describe as summary, toProposals } from './assistant'
-import { addDays, addMonths, eventsOn, longDay, monthOf, weekOf } from './calendar'
+import { addDays, addMonths, eventsOn, longDay, monthOf, occursOn, weekOf } from './calendar'
 import { itemKey, parseIngredient, shoppingNeeds } from './meals'
 import type { Event, Member, Recipe, ShoppingItem } from './types'
 
@@ -18,8 +18,21 @@ test('semaines, mois et changements d’heure', () => {
 
 test('la journée entière passe avant les heures', () => {
   const event = (id: string, start_time: string | null) => ({ id, starts_on: '2027-01-05', start_time }) as Event
-  expect(eventsOn([event('b', '10:00:00'), event('a', null), event('c', '09:00:00')], '2027-01-05').map((e) => e.id))
+  expect(eventsOn([event('b', '10:00:00'), event('a', null), event('c', '09:00:00')], '2027-01-05', []).map((e) => e.id))
     .toEqual(['a', 'c', 'b'])
+})
+
+test('chaque semaine : début, fin, vacances, séance retirée, changement d’heure', () => {
+  const judo = {
+    starts_on: '2027-01-04', repeat: 'weekly', repeat_until: '2027-04-12', skip_holidays: true, skipped_on: ['2027-01-25'],
+  } as Event
+  const holidays = [{ starts_on: '2027-02-06', ends_on: '2027-02-21' }]
+  const days = Array.from({ length: 120 }, (_, i) => addDays('2026-12-28', i))
+  expect(days.filter((d) => occursOn(judo, d, holidays))).toEqual([
+    '2027-01-04', '2027-01-11', '2027-01-18', '2027-02-01', '2027-02-22', '2027-03-01', '2027-03-08',
+    '2027-03-15', '2027-03-22', '2027-03-29', '2027-04-05', '2027-04-12',
+  ])
+  expect(occursOn({ ...judo, skip_holidays: false }, '2027-02-08', holidays)).toBe(true)
 })
 
 test.each([

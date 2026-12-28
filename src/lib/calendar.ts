@@ -1,5 +1,5 @@
 import { localDay, shortTime } from './tasks'
-import type { Event, Member } from './types'
+import type { Event, Holiday, Member } from './types'
 
 const format = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('fr-FR', { ...options, timeZone: 'UTC' }).format(new Date(day))
@@ -38,9 +38,18 @@ export const weekday = (day: string) => capital(format(day, { weekday: 'long' })
 export const shortDay = (day: string) => weekday(day).slice(0, 3)
 export const monthName = (day: string) => capital(format(day, { month: 'long', year: 'numeric' }))
 
+/** Même règle que `private.occurs_on` dans la base, qui décide des rappels. */
+export function occursOn(e: Event, day: string, holidays: Holiday[]) {
+  if (e.repeat !== 'weekly') return e.starts_on === day
+  return day >= e.starts_on && (Date.parse(day) - Date.parse(e.starts_on)) % (7 * 86_400_000) === 0
+    && (!e.repeat_until || day <= e.repeat_until)
+    && !e.skipped_on.includes(day)
+    && !(e.skip_holidays && holidays.some((h) => h.starts_on <= day && day <= h.ends_on))
+}
+
 /** La journée entière d'abord, puis par heure. */
-export const eventsOn = (events: Event[], day: string) =>
-  events.filter((e) => e.starts_on === day)
+export const eventsOn = (events: Event[], day: string, holidays: Holiday[]) =>
+  events.filter((e) => occursOn(e, day, holidays))
     .sort((a, b) => ((a.start_time ?? '') < (b.start_time ?? '') ? -1 : 1))
 
 export const eventHour = (event: Pick<Event, 'start_time'>) =>

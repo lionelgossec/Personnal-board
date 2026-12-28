@@ -7,13 +7,13 @@ import { Icon } from '../ui/Icon'
 const views = ['Jour', 'Semaine', 'Mois'] as const
 
 export function Agenda() {
-  const { events, members, me, loaded, online } = useHome()
+  const { events, holidays, members, me, loaded, online } = useHome()
   const [view, setView] = useState<(typeof views)[number]>('Jour')
   const [day, setDay] = useState(today)
   const [editing, setEditing] = useState<EventDraft | null>(null)
   const now = today()
   const week = weekOf(day)
-  const list = eventsOn(events, day)
+  const list = eventsOn(events, day, holidays)
   const canEdit = online && me.role !== 'kiosk'
   const move = (n: number) => setDay(view === 'Mois' ? addMonths(day, n) : addDays(day, 7 * n))
   const period = view === 'Mois' ? monthName(day) : `${dayMonth(week[0])} au ${dayMonth(week[6])}`
@@ -52,8 +52,8 @@ export function Agenda() {
                 <span>{shortDay(d)}</span><strong>{Number(d.slice(8))}</strong>
               </button>
               <div>
-                {eventsOn(events, d).map((e) => (
-                  <button key={e.id} className="mini" disabled={!canEdit} onClick={() => setEditing(e)}>
+                {eventsOn(events, d, holidays).map((e) => (
+                  <button key={e.id} className="mini" disabled={!canEdit} onClick={() => setEditing({ ...e, day: d })}>
                     <b>{eventHour(e)}</b><span className="label">{e.title}</span><span className="meta">{personName(e.assignee_id, members)}</span>
                   </button>
                 ))}
@@ -65,7 +65,7 @@ export function Agenda() {
         <section className="card">
           <h2>{longDay(day)}</h2>
           {list.length
-            ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} onEdit={setEditing} />)}</ul>
+            ? <ul className="rows">{list.map((e) => <EventRow key={e.id} event={e} onEdit={(event) => setEditing({ ...event, day })} />)}</ul>
             : <p className="empty">Rien de prévu.</p>}
         </section>
       )}
@@ -77,7 +77,7 @@ export function Agenda() {
   )
 
   function DayButton({ day: d, label }: { day: string; label?: string }) {
-    const busy = eventsOn(events, d).length
+    const busy = eventsOn(events, d, holidays).length
     return (
       <button className={d === now ? 'day now' : 'day'} aria-pressed={d === day} onClick={() => setDay(d)}
         aria-label={`${longDay(d)}${busy ? `, ${busy} rendez-vous` : ''}`}>
