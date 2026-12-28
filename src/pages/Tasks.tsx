@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { dueHouse } from '../lib/house'
+import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
 import { doneTasks, openTasks } from '../lib/tasks'
 import type { Task } from '../lib/types'
@@ -10,7 +11,7 @@ import { TaskRow, TaskSheet } from '../ui/Tasks'
 export function TaskLists({ compact }: { compact?: boolean }) {
   const { tasks, homeItems, loaded, members, me, online, addTask, say } = useHome()
   // undefined : toutes ; null : « Nous deux ».
-  const [filter, setFilter] = useState<string | null | undefined>(undefined)
+  const [filter, setFilter] = useKept<string | null | undefined>('filter', undefined)
   const [editing, setEditing] = useState<Task | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const shown = tasks.filter((t) => filter === undefined || t.assignee_id === filter)
