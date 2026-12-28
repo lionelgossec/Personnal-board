@@ -1,7 +1,7 @@
-export type Role = 'owner' | 'adult' | 'kiosk'
+export type Role = 'owner' | 'adult' | 'kiosk' | 'person'
 export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
 
-export type Member = { id: string; user_id: string; display_name: string; role: Role }
+export type Member = { id: string; user_id: string | null; display_name: string; role: Role }
 
 export type Household = {
   id: string

@@ -8,7 +8,7 @@ import type { Role } from '../lib/types'
 
 const longDate = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
-const roleName: Record<Role, string> = { owner: 'Responsable', adult: 'Adulte', kiosk: 'Appareil partagé' }
+const roleName: Record<Role, string> = { owner: 'Responsable', adult: 'Adulte', kiosk: 'Appareil partagé', person: 'Sans compte' }
 
 export function Settings() {
   const { me, online, signOut, attempt } = useHome()
@@ -175,17 +175,25 @@ function Members() {
         <form onSubmit={(e) => {
           e.preventDefault()
           void attempt(async () => {
+            if (role === 'person') {
+              await run(supabase.rpc('add_person', { name: name.trim() }))
+              setCode(null)
+              setName('')
+              return
+            }
             const created = await run(supabase.rpc('create_invitation', { name: name.trim(), invited_role: role }))
             setCode({ name: name.trim(), code: created })
             setName('')
           }).then(load)
         }}>
-          <label>Inviter<input value={name} maxLength={30} required pattern=".*\S.*" placeholder="Prénom, ou « iPad »" onChange={(e) => setName(e.target.value)} /></label>
+          <label>Ajouter quelqu’un<input value={name} maxLength={30} required pattern=".*\S.*" placeholder="Prénom, ou « iPad »" onChange={(e) => setName(e.target.value)} /></label>
           <div className="chips" role="group" aria-label="Type d’accès">
             <button type="button" aria-pressed={role === 'adult'} onClick={() => setRole('adult')}>Adulte</button>
             <button type="button" aria-pressed={role === 'kiosk'} onClick={() => setRole('kiosk')}>iPad partagé</button>
+            <button type="button" aria-pressed={role === 'person'} onClick={() => setRole('person')}>Sans compte</button>
           </div>
-          <button className="primary big">Créer un code</button>
+          {role === 'person' && <p>Tu pourras lui attribuer des rendez-vous et des tâches. Les rappels iront aux adultes.</p>}
+          <button className="primary big">{role === 'person' ? 'Ajouter' : 'Créer un code'}</button>
         </form>
       )}
     </section>

@@ -20,3 +20,4 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-27 | Plafond de 5 $ tenu dans la base, avec réserve avant chaque appel | Tient même avec des demandes simultanées | Un appel sans réponse compte au prix maximal (0,03 $) ; un refus d'OpenAI ne compte pas |
 | 2026-12-28 | Claude ajoute, sans jamais lire : son jeton est traité par la base comme celui d'un inconnu | Le jeton désigne un membre du foyer et ouvrirait sinon toutes les listes | Seule la fonction `claude` écrit, par `add_from_claude` |
 | 2026-12-28 | L'écran d'accord n'accepte que les adresses de Claude | L'enregistrement automatique des applications est ouvert à tous | Un autre assistant demanderait un changement de code |
+| 2026-12-28 | Une personne peut être dans le foyer sans compte | Attribuer un rendez-vous à quelqu'un qui n'utilise pas l'application | Ses rappels vont aux adultes, avec son prénom ; si elle est invitée plus tard sous le même prénom, elle garde ce qui lui est attribué |
