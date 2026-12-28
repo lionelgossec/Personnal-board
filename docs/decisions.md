@@ -42,3 +42,5 @@ Le dépôt est public : aucune donnée personnelle ici.
 | 2026-12-28 | Le mode sombre suit le réglage de l'appareil | Pas de réglage de plus | Toute couleur passe par une variable, déclarée une fois par thème dans `src/styles.css` |
 | 2026-12-28 | L'accueil du téléphone tient dans l'écran : le nombre de lignes s'adapte à la place | Tout voir d'un coup d'œil | Au moins un rendez-vous et une tâche restent, « Tout voir (n) » donne le total ; très petit écran ou texte très agrandi : la page défile encore |
 | 2026-12-28 | Le code n'est pas découpé par page | Il est gardé sur l'appareil après la première visite | À revoir si l'application grossit nettement |
+| 2026-12-28 | Maison a son onglet ; au téléphone, la barre montre cinq onglets et défile | Choix du responsable du foyer | Une flèche au bord dit qu'il y a une suite |
+| 2026-12-28 | Une tâche se range dans Maison (et revient) par copie puis mise à la corbeille de l'original | Pas de changement de la base, et rien ne se perd si le réseau coupe | L'heure, « Important » et les rythmes par jour ou par semaine n'existent pas dans Maison ; l'original reste 30 jours dans la corbeille |

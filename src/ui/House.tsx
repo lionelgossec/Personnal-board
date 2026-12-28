@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { categories, categoryName, dueText, houseInfo, logsOf, longDate, progresses, rhythmName, rhythms } from '../lib/house'
+import { canBeTask, categories, categoryName, dueText, houseInfo, isFinished, logsOf, longDate, progresses, rhythmName, rhythms } from '../lib/house'
 import { useHome, type HouseFields } from '../lib/store'
 import { assigneeName, dayLabel, localDay } from '../lib/tasks'
 import type { HomeCategory, HomeItem } from '../lib/types'
@@ -33,17 +33,19 @@ export function HouseTaskRow({ item }: { item: HomeItem }) {
 function HouseTick({ item }: { item: HomeItem }) {
   const { online, completeHouse } = useHome()
   return (
-    <button className="tick" disabled={!online} aria-label={`Fait : ${item.title}`} onClick={() => completeHouse(item)}>
+    <button className="tick" disabled={!online} aria-label={`Fait : ${item.title}`} onClick={() => completeHouse(item, '', item.category === 'works' && !item.every_months)}>
       <span className="box" />
     </button>
   )
 }
 
 export function HouseRow({ item, onOpen }: { item: HomeItem; onOpen: () => void }) {
-  const { homeLogs } = useHome()
+  const { homeLogs, me } = useHome()
+  // Clore un chantier change sa fiche : l'accès Foyer ne le peut pas.
+  const tick = item.due_on || !(isFinished(item, homeLogs) || item.category === 'equipment' || (item.category === 'works' && me.role === 'kiosk'))
   return (
     <li>
-      {item.due_on && <HouseTick item={item} />}
+      {tick && <HouseTick item={item} />}
       <button className="row" onClick={onOpen}>
         <span className="label">
           {item.title}
@@ -104,7 +106,7 @@ export function HouseSheet({ item, onClose }: { item: HomeItem; onClose: () => v
 }
 
 export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeItem; category?: HomeCategory; onClose: () => void }) {
-  const { addHouse, patchHouse, online, say } = useHome()
+  const { addHouse, patchHouse, houseToTask, homeLogs, online, say } = useHome()
   const [form, setForm] = useState<HouseFields>({
     category: item?.category ?? category, title: item?.title ?? '', notes: item?.notes ?? '',
     assignee_id: item?.assignee_id ?? null, due_on: item?.due_on ?? null, every_months: item?.every_months ?? null,
@@ -152,6 +154,9 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
         <label>Notes (facultatif)<textarea rows={3} maxLength={2000} value={form.notes} placeholder="Modèle, artisan, produit utilisé…" onChange={(e) => set({ notes: e.target.value })} /></label>
         <p className="hint">Visible par tout le foyer. N’écris ni mot de passe ni donnée bancaire.</p>
         <button className="primary big" disabled={!online}>Enregistrer</button>
+        {item && canBeTask(item, homeLogs) && (
+          <button type="button" className="soft" disabled={!online} onClick={() => { onClose(); void houseToTask(item) }}>Remettre dans les tâches</button>
+        )}
         {item && (
           <button type="button" className="danger" onClick={async () => {
             onClose()
@@ -164,7 +169,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
   )
 }
 
-function Choice<T>({ legend, options, value, onChange }: { legend: string; options: [T, string][]; value: T; onChange: (value: T) => void }) {
+export function Choice<T>({ legend, options, value, onChange }: { legend: string; options: [T, string][]; value: T; onChange: (value: T) => void }) {
   return (
     <fieldset>
       <legend>{legend}</legend>

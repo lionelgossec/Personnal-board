@@ -848,6 +848,106 @@ try {
     await tablet.go('')
   })
 
+  await step('barre du bas : cinq onglets visibles, Maison en faisant glisser', async () => {
+    const { page } = phone
+    const bar = page.locator('nav .menu-tabs')
+    const visible = () => bar.evaluate((el) => {
+      const { left, right } = el.getBoundingClientRect()
+      return [...el.children].filter((a) => a.getBoundingClientRect().left >= left - 1 && a.getBoundingClientRect().right <= right + 1).map((a) => a.textContent)
+    })
+    await phone.go('')
+    await page.getByText('Bonjour Alix').waitFor()
+    const before = page.viewportSize()
+    for (const width of [412, 360, 390]) {
+      await page.setViewportSize({ width, height: before.height })
+      await bar.evaluate((el) => { el.scrollLeft = 0 })
+      await page.locator('.menu-more.after').waitFor()
+      assert.deepEqual(await visible(), ['Accueil', 'Agenda', 'Courses', 'Tâches', 'Repas'], `${width}`)
+    }
+    await phone.shot('37-onglets')
+    await bar.evaluate((el) => { el.scrollLeft = 999 })
+    await page.locator('.menu-more.before').waitFor()
+    await page.locator('.menu-more.after').waitFor({ state: 'detached' })
+    assert.deepEqual(await visible(), ['Agenda', 'Courses', 'Tâches', 'Repas', 'Maison'])
+    await page.locator('nav').getByRole('link', { name: 'Maison' }).click()
+    await page.getByRole('heading', { name: 'Maison', level: 1 }).waitFor()
+    // Par la tuile de l'accueil aussi, l'onglet ouvert se voit.
+    await bar.evaluate((el) => { el.scrollLeft = 0 })
+    await phone.go('')
+    await page.locator('.tile.sage').click()
+    await page.getByRole('heading', { name: 'Maison', level: 1 }).waitFor()
+    assert.ok((await visible()).includes('Maison'))
+    await phone.go('')
+    await page.getByText('Bonjour Alix').waitFor()
+    assert.ok((await visible()).includes('Accueil'))
+  })
+
+  await step('une tâche se range dans Maison, se coche, et revient dans les tâches', async () => {
+    const { page } = phone
+    const row = (title) => page.locator('.row', { hasText: title })
+    const sheet = page.getByRole('dialog')
+    await phone.go('taches')
+    await page.getByLabel('Ajouter une tâche').fill('Réparer le robinet')
+    await page.keyboard.press('Enter')
+    await phone.button('Maison…').click()
+    await sheet.getByRole('button', { name: 'Travaux' }).click()
+    await page.getByText('Sans date, elle sera seulement dans Maison').waitFor()
+    await phone.shot('38-ranger')
+    await phone.button('Ranger dans Maison').click()
+    await page.getByText('Rangé dans Maison').waitFor()
+    await row('Réparer le robinet').waitFor({ state: 'detached' })
+    // Annuler remet la tâche, sans laisser de fiche.
+    await phone.undo()
+    await row('Réparer le robinet').waitFor()
+    await phone.go('maison')
+    await page.getByRole('heading', { name: 'Maison', level: 1 }).waitFor()
+    assert.equal(await row('Réparer le robinet').count(), 0)
+
+    // Une tâche déjà notée, avec une date : elle reste visible dans les tâches le jour venu.
+    await phone.go('taches')
+    await row('Réparer le robinet').click()
+    await sheet.getByLabel('Date').fill(day(0))
+    await sheet.getByLabel('Répéter').selectOption('yearly')
+    await sheet.getByLabel('Notes').fill('Joint de 15')
+    await sheet.getByRole('button', { name: 'Maison', exact: true }).click()
+    assert.equal(await sheet.getByRole('button', { name: 'Chaque année' }).getAttribute('aria-pressed'), 'true')
+    await phone.button('Ranger dans Maison').click()
+    await row('Réparer le robinet').filter({ hasText: 'Aujourd’hui, Maison' }).waitFor()
+    const { rows: [kept] } = await db.pool.query(`select category, notes, every_months from public.home_items where title = 'Réparer le robinet' and deleted_at is null`)
+    assert.deepEqual(kept, { category: 'upkeep', notes: 'Joint de 15', every_months: 12 })
+
+    // Et retour dans les tâches.
+    await phone.go('maison')
+    await row('Réparer le robinet').click()
+    await phone.button('Modifier').click()
+    await phone.button('Remettre dans les tâches').click()
+    await row('Réparer le robinet').waitFor({ state: 'detached' })
+    const { rows: tasks } = await db.pool.query(`select notes, repeat, due_on from public.tasks where title = 'Réparer le robinet' and deleted_at is null`)
+    assert.deepEqual(tasks, [{ notes: 'Joint de 15', repeat: 'yearly', due_on: day(0) }])
+    await phone.go('taches')
+    await row('Réparer le robinet').click()
+    await phone.button('Supprimer').click()
+
+    // Un chantier sans date se coche, passe dans « Déjà fait », et l'annulation le ramène « En cours ».
+    await phone.go('maison')
+    await phone.tick('Refaire la terrasse').click()
+    await page.getByText('Fait, gardé dans l’historique').waitFor()
+    await page.getByText('Déjà fait (1)').click()
+    await page.locator('details .row', { hasText: 'Refaire la terrasse' }).waitFor()
+    await phone.shot('39-deja-fait')
+    await phone.undo()
+    await page.locator('details').waitFor({ state: 'detached' })
+    await row('Refaire la terrasse').filter({ hasText: 'En cours' }).waitFor()
+    // Ni l'équipement, ni le chantier sur l'accès Foyer, ne se cochent.
+    assert.equal(await phone.tick('Lave-linge').count(), 0)
+    await tablet.go('maison')
+    await tablet.wake()
+    await tablet.page.locator('.row', { hasText: 'Refaire la terrasse' }).waitFor()
+    assert.equal(await tablet.tick('Refaire la terrasse').count(), 0)
+    await tablet.go('')
+    await phone.go('')
+  })
+
   await step('l’iPad montre tout, ajoute un rendez-vous, sans modifier', async () => {
     await tablet.wake()
     await tablet.page.locator('.meals .row', { hasText: 'Quiche' }).waitFor()
