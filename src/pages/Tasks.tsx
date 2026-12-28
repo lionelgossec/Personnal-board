@@ -1,17 +1,20 @@
 import { useState } from 'react'
+import { dueHouse } from '../lib/house'
 import { useHome } from '../lib/store'
 import { doneTasks, openTasks } from '../lib/tasks'
 import type { Task } from '../lib/types'
 import { AddForm } from '../ui/AddForm'
+import { HouseTaskRow } from '../ui/House'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 
 export function TaskLists({ compact }: { compact?: boolean }) {
-  const { tasks, loaded, members, me, online, addTask, say } = useHome()
+  const { tasks, homeItems, loaded, members, me, online, addTask, say } = useHome()
   // undefined : toutes ; null : « Nous deux ».
   const [filter, setFilter] = useState<string | null | undefined>(undefined)
   const [editing, setEditing] = useState<Task | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const shown = tasks.filter((t) => filter === undefined || t.assignee_id === filter)
+  const house = dueHouse(homeItems).filter((i) => filter === undefined || i.assignee_id === filter)
   const open = openTasks(shown)
   const done = doneTasks(shown)
   const people = members.filter((m) => m.role !== 'kiosk')
@@ -42,8 +45,13 @@ export function TaskLists({ compact }: { compact?: boolean }) {
         <p className="empty">{online ? 'Chargement des tâches…' : 'Les tâches reviendront avec le réseau.'}</p>
       ) : (
         <>
-          {open.length > 0
-            ? <ul className="card rows">{open.map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}</ul>
+          {open.length + house.length > 0
+            ? (
+              <ul className="card rows">
+                {house.map((i) => <HouseTaskRow key={i.id} item={i} />)}
+                {open.map((t) => <TaskRow key={t.id} task={t} onEdit={setEditing} />)}
+              </ul>
+            )
             : <p className="empty">Rien à faire ici.</p>}
           {!compact && done.length > 0 && (
             <details>

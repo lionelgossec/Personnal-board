@@ -2,12 +2,13 @@
 
 Tableau de bord familial : l'essentiel de la journée au même endroit, partagé entre les membres du foyer.
 
-> **État : lot 1 en service, lot 2 en essai.**
+> **État : lots 1 et 2 en service, lot 3 en essai.**
 
 ## Ce que fera l'application
 
 - Afficher sur un seul écran les tâches, les courses, les rendez-vous et le repas du soir.
 - Partager les listes et les tâches entre plusieurs appareils.
+- Suivre ce qui revient à la maison (entretien, piscine, jardin, travaux, équipements) et la météo.
 - Garder la liste de courses lisible sans réseau.
 - Ajouter un élément à la voix : l'assistant propose, l'utilisateur valide.
 
@@ -17,7 +18,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 | --- | --- | --- |
 | 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En service |
 | 2 | Agenda simple, repas et recettes, assistant vocal | En service, dictée depuis Claude en essai |
-| 3 | Modules météo, maison et loisirs | À venir |
+| 3 | Météo et maison | En essai |
 | 4 | Espaces personnels, Google Agenda | À venir |
 | 5 | Idées de repas et de menus par IA | À venir |
 
@@ -28,6 +29,7 @@ Chaque lot doit être utilisable seul avant de passer au suivant.
 - **Interface** : application web installable (PWA) sur téléphone, tablette et ordinateur
 - **Hébergement** : GitHub Pages
 - **Comptes et données** : Supabase
+- **Météo** : [Open-Meteo](https://open-meteo.com/), appelé depuis l'application
 - **IA** : API OpenAI, appelée uniquement côté serveur
 
 Les choix et leurs raisons sont dans le [journal de décisions](docs/decisions.md).

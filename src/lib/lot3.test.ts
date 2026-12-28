@@ -1,0 +1,66 @@
+import { expect, test } from 'vitest'
+import { byDue, dueHouse, houseInfo } from './house'
+import type { HomeItem } from './types'
+import { daysOf, hoursOf, rainNews, sky, skyName, type Forecast } from './weather'
+
+const item = (fields: Partial<HomeItem>): HomeItem => ({
+  id: '1', category: 'upkeep', title: 'Filtre', notes: '', assignee_id: null, due_on: null, every_months: null,
+  progress: 'idea', warranty_until: null, created_at: '', deleted_at: null, ...fields,
+})
+
+test('maison : à faire aujourd’hui ou en retard, le plus ancien d’abord', () => {
+  const items = [item({ id: 'a', due_on: '2027-01-05' }), item({ id: 'b' }), item({ id: 'c', due_on: '2027-01-06' }), item({ id: 'd', due_on: '2026-12-30' })]
+  expect(dueHouse(items, '2027-01-05').map((i) => i.id)).toEqual(['d', 'a'])
+  expect([...items].sort(byDue).map((i) => i.id)).toEqual(['d', 'a', 'c', 'b'])
+})
+
+test('maison : la ligne sous le nom dit l’essentiel', () => {
+  const info = (fields: Partial<HomeItem>, logs: Parameters<typeof houseInfo>[1] = []) => houseInfo(item(fields), logs, '2027-01-05')
+  expect(info({ due_on: '2027-01-06', every_months: 3 })).toBe('Demain, tous les 3 mois')
+  expect(info({ due_on: '2027-02-20' })).toBe('20 février')
+  expect(info({ category: 'works', progress: 'doing' })).toBe('En cours')
+  expect(info({ category: 'equipment', warranty_until: '2028-03-12' })).toBe('Garantie jusqu’au 12 mars 2028')
+  expect(info({ category: 'equipment', warranty_until: '2026-03-12' })).toBe('Garantie finie depuis le 12 mars 2026')
+  expect(info({}, [{ id: 'l', item_id: '1', done_on: '2026-10-04', note: '', created_at: 'x' }])).toBe('Fait le 4 octobre 2026')
+  expect(info({})).toBe('Sans échéance')
+})
+
+/** Prévisions à partir du 5 janvier à minuit, à Paris (UTC+1), 7 jours. */
+function forecast(wet: Record<number, [rain: number | null, code: number]> = {}): Forecast {
+  const time = Array.from({ length: 168 }, (_, i) => new Date(Date.UTC(2027, 0, 5, i)).toISOString().slice(0, 16))
+  const days = Array.from({ length: 7 }, (_, i) => `2027-01-${String(5 + i).padStart(2, '0')}`)
+  return {
+    utc_offset_seconds: 3600,
+    current: { temperature_2m: 8, apparent_temperature: 6, weather_code: 2, wind_speed_10m: 15, is_day: 1 },
+    hourly: {
+      time, temperature_2m: time.map((_, i) => i), is_day: time.map(() => 1),
+      precipitation_probability: time.map((_, i) => (wet[i] ? wet[i][0] : 0)), weather_code: time.map((_, i) => wet[i]?.[1] ?? 2),
+    },
+    daily: { time: days, weather_code: days.map(() => 3), temperature_2m_min: days.map(() => 1), temperature_2m_max: days.map(() => 9), precipitation_probability_max: days.map(() => null) },
+  }
+}
+const ten = Date.parse('2027-01-05T10:20:00+01:00')
+
+test('météo : 24 heures à partir de l’heure du lieu', () => {
+  const hours = hoursOf(forecast(), ten)
+  expect(hours).toHaveLength(24)
+  expect(hours[0]).toMatchObject({ hour: '10 h', temperature: 10 })
+  expect(daysOf(forecast(), ten).map((d) => d.name).slice(0, 2)).toEqual(['Aujourd’hui', 'Mercredi'])
+  // Des prévisions gardées depuis la veille ne montrent pas le jour passé.
+  const nextDay = daysOf(forecast(), ten + 86_400_000)
+  expect(nextDay).toHaveLength(6)
+  expect(nextDay[0]).toMatchObject({ name: 'Aujourd’hui', day: '2027-01-06', rain: 0 })
+})
+
+test('météo : la prochaine pluie, en clair', () => {
+  expect(rainNews(forecast(), ten)).toBe('Pas de pluie prévue dans les 24 h')
+  expect(rainNews(forecast({ 8: [90, 63], 19: [70, 61] }), ten)).toBe('Pluie vers 19 h')
+  expect(rainNews(forecast({ 10: [90, 63] }), ten)).toBe('Pluie en ce moment')
+  expect(rainNews(forecast({ 27: [40, 73] }), ten)).toBe('Neige demain vers 3 h')
+  expect(rainNews(forecast({ 12: [10, 61], 15: [null, 61], 40: [90, 61] }), ten)).toBe('Pas de pluie prévue dans les 24 h')
+})
+
+test('météo : codes internationaux', () => {
+  expect([0, 2, 3, 45, 53, 75, 81, 86, 95].map((c) => sky(c))).toEqual(['sun', 'partly', 'cloud', 'fog', 'rain', 'snow', 'rain', 'snow', 'storm'])
+  expect(skyName(0, false)).toBe('Ciel dégagé')
+})

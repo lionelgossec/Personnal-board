@@ -53,8 +53,36 @@ const site = await preview({ preview: { port: 5480, strictPort: true }, logLevel
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errors = []
 
+// Faux Open-Meteo : pluie dans trois heures ; `weather.down` simule une panne.
+const weather = { down: false, asked: [] }
+async function answerWeather(route) {
+  const url = new URL(route.request().url())
+  weather.asked.push(url)
+  if (weather.down) return route.abort()
+  if (url.hostname.startsWith('geocoding')) {
+    return route.fulfill({ json: url.searchParams.get('name').startsWith('Val') ? { results: [
+      { id: 1, name: 'Valbourg', latitude: 44.12345, longitude: 2.98765, admin1: 'Région', admin2: 'Département', country: 'France' },
+    ] } : {} })
+  }
+  const start = new Date(`${day(0)}T00:00Z`).getTime()
+  const now = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit' }).format(new Date()).slice(0, 2))
+  const offset = (Date.parse(`${new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).replace(' ', 'T')}Z`) - Date.now()) / 1000
+  const hours = Array.from({ length: 168 }, (_, i) => i)
+  const days = Array.from({ length: 7 }, (_, i) => i)
+  return route.fulfill({ json: {
+    utc_offset_seconds: Math.round(offset / 3600) * 3600,
+    current: { temperature_2m: 8.4, apparent_temperature: 5.6, weather_code: 2, wind_speed_10m: 15.2, is_day: 1 },
+    hourly: {
+      time: hours.map((h) => new Date(start + h * 3_600_000).toISOString().slice(0, 16)), temperature_2m: hours.map((h) => 8 + (h % 5)),
+      precipitation_probability: hours.map((h) => (h === now + 3 ? 80 : 0)), weather_code: hours.map((h) => (h === now + 3 ? 61 : 2)), is_day: hours.map(() => 1),
+    },
+    daily: { time: days.map((d) => new Date(start + d * 86_400_000).toISOString().slice(0, 10)), weather_code: [61, 3, 45, 73, 95, 0, 2], temperature_2m_min: days.map((d) => d - 2), temperature_2m_max: days.map((d) => d + 9), precipitation_probability_max: [80, 30, 0, 60, 90, 0, null] },
+  } })
+}
+
 async function device(name, viewport, touch = true) {
   const context = await browser.newContext({ viewport, hasTouch: touch, locale: 'fr-FR', timezoneId: 'Europe/Paris', deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write', 'microphone'] })
+  await context.route(/open-meteo\.com/, answerWeather)
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`))
@@ -187,7 +215,8 @@ try {
     assert.match(before, /Aujourd’hui à 23:59, chaque/)
     await chore.click()
     await phone.page.getByText('Prochaine fois').waitFor()
-    assert.doesNotMatch(await chore.innerText(), /Aujourd’hui/)
+    // La nouvelle date arrive à la relecture, juste après le message.
+    await phone.page.locator('.row', { hasText: 'Sortir les poubelles', hasNotText: 'Aujourd’hui' }).waitFor()
     await phone.button('Annuler').click()
     await phone.page.getByText('Aujourd’hui à 23:59').waitFor()
 
@@ -634,6 +663,139 @@ try {
     await phone.wake()
   })
 
+  await step('météo : ajouter un lieu, prévisions, panne, lieu de l’accueil', async () => {
+    const { page } = phone
+    await phone.go('')
+    await page.locator('.tile', { hasText: 'Choisir un lieu' }).click()
+    await phone.button('Ajouter un lieu').click()
+    await page.getByLabel('Ajouter une ville').fill('Zzz')
+    await page.getByText('Aucune ville trouvée').waitFor()
+    await page.getByLabel('Ajouter une ville').fill('Valb')
+    await page.getByRole('dialog').getByText('Département, France').click()
+    await page.getByText('Valbourg ajouté').waitFor()
+    await phone.shot('30-lieux')
+    await phone.button('Terminé').click()
+    await page.getByText('Ressenti 6°, vent 15 km/h').waitFor()
+    await page.getByRole('heading', { name: /^Pluie (demain )?vers \d+ h$/ }).waitFor()
+    assert.equal(await page.locator('.hours li').count(), 24)
+    assert.equal(await page.locator('.forecast li').count(), 7)
+    await page.screenshot({ path: `${shots}31-meteo.png`, fullPage: true })
+    // Au kilomètre près, et rien d'autre que la ville.
+    const asked = weather.asked.filter((u) => u.pathname === '/v1/forecast')
+    assert.equal(asked.length, 1)
+    assert.equal(asked[0].searchParams.get('latitude'), '44.12')
+    await db.pool.query(`insert into weather_places (household_id, name, latitude, longitude) select id, 'Plage', 43, 1 from households`)
+    await phone.wake()
+    await phone.button('Plage').waitFor()
+    await phone.go('')
+    await page.locator('.tile', { hasText: 'Météo, Valbourg' }).getByText('8°, éclaircies').waitFor()
+    // Panne : les dernières prévisions restent, avec leur heure.
+    weather.down = true
+    await page.evaluate(() => {
+      const kept = JSON.parse(localStorage.getItem('mon-assistant-meteo'))
+      for (const k in kept) kept[k].at -= 3_600_000
+      localStorage.setItem('mon-assistant-meteo', JSON.stringify(kept))
+    })
+    await phone.go('meteo')
+    await page.getByText('Voici les prévisions reçues à').waitFor()
+    await page.getByText('Ressenti 6°').waitFor()
+    await phone.shot('32-meteo-panne')
+    await phone.button('Plage').click()
+    await page.getByText('Nouvel essai dans quelques minutes').waitFor()
+    weather.down = false
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await page.getByText('Météo indisponible').waitFor({ state: 'detached' })
+    await phone.button('Gérer mes lieux').click()
+    await phone.button('Mettre Plage sur l’accueil').click()
+    await phone.button('Retirer Valbourg').click()
+    await page.getByRole('button', { name: 'Retirer Valbourg' }).waitFor({ state: 'detached' })
+    await phone.button('Terminé').click()
+    await phone.go('')
+    await page.locator('.tile', { hasText: 'Météo, Plage' }).waitFor()
+  })
+
+  await step('maison : fiche, échéance dans les tâches, « C’est fait », historique, annulation', async () => {
+    const { page } = phone
+    await page.locator('.tile', { hasText: 'Rien d’urgent' }).click()
+    const add = async (title, fields) => {
+      await phone.button('Ajouter').click()
+      const sheet = page.getByRole('dialog')
+      await sheet.getByLabel('Nom').fill(title)
+      await fields(sheet)
+      await phone.button('Enregistrer').click()
+      await page.locator('.row', { hasText: title }).waitFor()
+    }
+    await add('Contrôler l’eau', async (s) => {
+      await s.getByRole('button', { name: 'Piscine' }).click()
+      await s.getByLabel('Prochaine échéance').fill(day(-1))
+      await s.getByRole('button', { name: 'Tous les 3 mois' }).click()
+      await s.getByRole('button', { name: 'Camille' }).click()
+      await page.screenshot({ path: `${shots}33-fiche-ajout.png` })
+    })
+    await add('Refaire la terrasse', async (s) => {
+      await s.getByRole('button', { name: 'Travaux' }).click()
+      await s.getByRole('button', { name: 'En cours' }).click()
+    })
+    await add('Lave-linge', async (s) => {
+      await s.getByRole('button', { name: 'Équipements' }).click()
+      await s.getByLabel('Garantie').fill('2099-03-12')
+    })
+    await page.getByText('Garantie jusqu’au 12 mars 2099').waitFor()
+    await page.locator('.toast').waitFor({ state: 'detached' })
+    await phone.shot('34-maison')
+
+    await phone.go('')
+    const task = page.locator('.row', { hasText: 'Contrôler l’eau' })
+    assert.match(await task.innerText(), /En retard · Hier, Maison[\s\S]*Camille/)
+    await page.screenshot({ path: `${shots}35-accueil.png`, fullPage: true })
+    await phone.go('taches')
+    await phone.button('Alix').click()
+    assert.equal(await task.count(), 0)
+    await phone.button('Camille').click()
+    await task.click()
+    await page.getByText('Prochaine fois').waitFor()
+    await task.waitFor({ state: 'detached' })
+    await phone.button('Annuler').click()
+    await task.waitFor()
+
+    await phone.go('maison')
+    await task.click()
+    await page.getByLabel('Ce qui a été fait').fill('pH 7,2')
+    await phone.button('C’est fait aujourd’hui').click()
+    await page.getByText('Prochaine fois').waitFor()
+    await task.click()
+    await page.locator('.history li', { hasText: 'pH 7,2' }).waitFor()
+    assert.equal(await page.locator('.history li').count(), 1)
+    await phone.shot('36-fiche')
+    await phone.button('Modifier').click()
+    await page.getByLabel('Notes').fill('Bandelettes au garage')
+    await phone.button('Enregistrer').click()
+    await task.click()
+    await page.getByText('Bandelettes au garage').waitFor()
+    await phone.button('Fermer').click()
+
+    await page.locator('.row', { hasText: 'Refaire la terrasse' }).click()
+    await phone.button('Modifier').click()
+    await phone.button('Supprimer').click()
+    await page.getByText('Fiche mise à la corbeille').waitFor()
+    await phone.go('reglages')
+    await phone.button('Ouvrir la corbeille').click()
+    await page.locator('li', { hasText: 'Refaire la terrasse' }).getByRole('button', { name: 'Restaurer' }).click()
+    await phone.go('maison')
+    await page.locator('.row', { hasText: 'Refaire la terrasse' }).waitFor()
+
+    // L'iPad voit et coche, sans modifier.
+    await tablet.go('maison')
+    await tablet.wake()
+    await tablet.page.locator('.row', { hasText: 'Lave-linge' }).click()
+    assert.equal(await tablet.button('Modifier').count(), 0)
+    await tablet.button('Fermer').click()
+    await tablet.go('meteo')
+    await tablet.page.getByText('Ressenti 6°').waitFor()
+    assert.equal(await tablet.button('Gérer mes lieux').count(), 0)
+    await tablet.go('')
+  })
+
   await step('l’iPad montre tout, ajoute un rendez-vous, sans modifier', async () => {
     await tablet.wake()
     await tablet.page.locator('.meals .row', { hasText: 'Quiche' }).waitFor()
@@ -732,9 +894,11 @@ try {
       union all select 't', title || due_on || coalesce(assignee_id::text, ''), done_at is null from tasks where deleted_at is null
       union all select 'e', title || starts_on || coalesce(start_time::text, ''), true from events where deleted_at is null
       union all select 'r', name || ingredients, true from recipes where deleted_at is null
-      union all select 'm', day || label, recipe_id is not null from meals order by 1, 2`)).rows
+      union all select 'm', day || label, recipe_id is not null from meals
+      union all select 'h', title || coalesce(due_on::text, '') || notes, true from home_items where deleted_at is null
+      union all select 'l', done_on || note, true from home_logs union all select 'p', name || latitude, true from weather_places order by 1, 2`)).rows
     const before = await state()
-    await db.pool.query(`delete from tasks; delete from events; delete from meals; delete from recipes; update shopping_items set label = 'Cassé'`)
+    await db.pool.query(`delete from tasks; delete from events; delete from meals; delete from recipes; delete from home_items; delete from weather_places; update shopping_items set label = 'Cassé'`)
     await phone.page.reload()
     await phone.page.getByText('Dernière sauvegarde').waitFor()
     await phone.button('Restaurer une sauvegarde').click()
@@ -809,7 +973,7 @@ try {
     await phone.go('')
     await phone.page.getByText('Bonjour Alix').waitFor()
     await phone.page.screenshot({ path: `${shots}08-accueil.png` })
-    for (const path of ['', 'agenda', 'repas', 'courses', 'taches', 'reglages']) {
+    for (const path of ['', 'meteo', 'maison', 'agenda', 'repas', 'courses', 'taches', 'reglages']) {
       await phone.go(path)
       await phone.page.waitForTimeout(100)
       assert.equal(await phone.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, path)

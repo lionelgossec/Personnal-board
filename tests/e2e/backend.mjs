@@ -2,6 +2,10 @@
 // d'accès, vraies fonctions serveur (Deno), et le minimum d'API REST et de connexion.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
+import pg from 'pg'
+
+// Comme l'API de Supabase, une date reste un texte.
+pg.types.setTypeParser(pg.types.builtins.DATE, (text) => text)
 
 const SECRET = 'service-local'
 const quote = (name) => `"${name.replace(/"/g, '')}"`
