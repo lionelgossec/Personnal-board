@@ -3,6 +3,7 @@ import { remember, remembered, useAwake } from '../lib/device'
 import { useHome } from '../lib/store'
 import { duration, durations, quietMinutes, workInfo } from '../lib/work'
 import { Sheet } from './Sheet'
+import { TileHead } from './Work'
 
 type Running = { end: number; item: string | null }
 
@@ -47,13 +48,13 @@ function useNow(running: boolean) {
 }
 
 /** Choisir une durée lance tout de suite. `children` : les temps déjà prévus. */
-export function FocusTile({ focus: { running, start }, onOpen, children }: { focus: Focus; onOpen: () => void; children?: ReactNode }) {
+export function FocusTile({ focus: { running, start }, onOpen, onAdd, children }: { focus: Focus; onOpen: () => void; onAdd: () => void; children?: ReactNode }) {
   const { workItems } = useHome()
   const left = Math.max(0, (running?.end ?? 0) - useNow(running !== null))
   const item = workItems.find((i) => i.id === running?.item)
   return (
     <section className="card focus-tile">
-      <h2>Concentration</h2>
+      <TileHead title="Concentration" label="Prévoir une concentration" onAdd={onAdd} />
       {left > 0 ? (
         <button className="primary big" onClick={onOpen}>{item?.title ?? 'En cours'}, encore {clock(Math.ceil(left / 1000))}</button>
       ) : (

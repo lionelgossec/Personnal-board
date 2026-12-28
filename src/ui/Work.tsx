@@ -10,6 +10,17 @@ import { Icon } from './Icon'
 import { ReminderHint } from './Reminders'
 import { Sheet } from './Sheet'
 
+/** Le titre d'une tuile, avec son « + ». */
+export function TileHead({ title, label, onAdd }: { title: string; label: string; onAdd: () => void }) {
+  const { online } = useHome()
+  return (
+    <div className="card-head">
+      <h2>{title}</h2>
+      <button className="icon plus" disabled={!online} aria-label={label} onClick={onAdd}><Icon name="plus" /></button>
+    </div>
+  )
+}
+
 const isLate = (item: WorkItem) => !item.done_at && !!item.due_on && item.due_on < today()
 
 /** Un rendez-vous ou une concentration commence par son heure ; le reste se coche. */

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { byDue, categories, dueHouse, isFinished } from '../lib/house'
 import { useHome } from '../lib/store'
 import type { HomeCategory } from '../lib/types'
+import { Dock } from '../ui/Dock'
 import { HouseForm, HouseRow, HouseSheet } from '../ui/House'
 
 export function houseOver(due: number) {
@@ -27,7 +28,7 @@ export function House() {
       {shown.length
         ? <ul className="card rows house">{shown.map((i) => <HouseRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>
         : <p className="empty">{filter ? 'Rien dans cette rubrique pour l’instant.' : finished.length ? 'Tout est fait.' : 'Commence par ce qui revient souvent : un filtre à nettoyer, une révision, la haie.'}</p>}
-      <button className="primary big" disabled={!online} onClick={() => setAdding(true)}>Ajouter</button>
+      <Dock><button className="primary big" disabled={!online} onClick={() => setAdding(true)}>Ajouter</button></Dock>
       {finished.length > 0 && (
         <details>
           <summary>Déjà fait ({finished.length})</summary>

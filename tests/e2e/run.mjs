@@ -872,7 +872,16 @@ try {
     await add('Réponse', 'Devis du fournisseur', day(-1))
     await sheet.getByText('Aucune alerte à venir').waitFor()
     await save()
-    await add('Rendez-vous', 'Point du soir', day(0))
+    // Le « + » d'une tuile ouvre directement le bon type.
+    await phone.button('Ajouter une tâche ou un rendu').click()
+    assert.equal(await sheet.getByRole('button', { name: 'Tâche', exact: true }).getAttribute('aria-pressed'), 'true')
+    await phone.button('Annuler').click()
+    await phone.button('Prévoir une concentration').click()
+    await sheet.getByText('Pendant').waitFor()
+    await phone.button('Annuler').click()
+    await phone.button('Ajouter une réunion').click()
+    await sheet.getByLabel('Nom').fill('Point du soir')
+    await sheet.locator('input[type=date]').fill(day(0))
     await sheet.getByLabel('Début').fill('23:58')
     await sheet.getByLabel('Lieu ou lien').fill('https://visio.example/abc')
     await sheet.getByRole('link', { name: 'Ouvrir le lien' }).waitFor()
@@ -1204,7 +1213,7 @@ try {
     await phone.page.getByText('Dernière sauvegarde').waitFor()
     await phone.button('Restaurer une sauvegarde').click()
     await phone.page.getByLabel('Fichier de sauvegarde').setInputFiles({ name: 's.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'sauvegarde.age': file })) })
-    await phone.page.getByLabel('Clé de sauvegarde').fill(secret.slice(0, -1) + 'Q')
+    await phone.page.getByLabel('Clé de sauvegarde').fill(secret.slice(0, -1) + (secret.endsWith('Q') ? 'P' : 'Q'))
     await phone.button('Vérifier le fichier').click()
     await phone.page.locator('.toast').waitFor()
     await phone.page.getByLabel('Clé de sauvegarde').fill(secret)
@@ -1325,7 +1334,7 @@ try {
       await page.screenshot({ path: `${shots}36-accueil-${width}x${height}.png` })
       const seen = await page.evaluate(() => ({
         scroll: document.documentElement.scrollHeight - innerHeight,
-        gap: document.querySelector('nav').getBoundingClientRect().top - document.querySelector('.below').getBoundingClientRect().bottom,
+        gap: document.querySelector('.dock').getBoundingClientRect().top - document.querySelector('.below').getBoundingClientRect().bottom,
         events: document.querySelectorAll('.today li:not([hidden])').length,
         tasks: document.querySelectorAll('.todo li:not([hidden])').length,
       }))
@@ -1347,6 +1356,26 @@ try {
     await phone.go('')
     await phone.page.getByText('Bonjour Alix').waitFor()
     await phone.page.screenshot({ path: `${shots}08-accueil.png` })
+    // Ajouter ou parler reste au-dessus des onglets, sans défiler et sans cacher la fin de la page.
+    const { width } = phone.page.viewportSize()
+    for (const height of [850, 560]) {
+      await phone.page.setViewportSize({ width, height })
+      for (const path of ['', 'maison', 'travail', 'agenda', 'repas', 'recettes', 'courses', 'taches']) {
+        await phone.go(path)
+        await phone.page.locator('.dock').waitFor()
+        await phone.page.waitForTimeout(100)
+        if (height === 850) await phone.page.screenshot({ path: `${shots}37-zone-${path || 'accueil'}.png` })
+        const at = await phone.page.evaluate(() => {
+          const place = () => document.querySelector('.dock').getBoundingClientRect()
+          const { top, bottom } = place()
+          scrollTo(0, document.documentElement.scrollHeight)
+          const last = Math.max(...[...document.querySelectorAll('.shell > main > :not(.dock, dialog, .fit), .fit > :not(.dock, dialog)')].map((e) => e.getBoundingClientRect().bottom))
+          return { docks: document.querySelectorAll('.dock').length, still: place().top === top, menu: Math.abs(document.querySelector('nav').getBoundingClientRect().top - bottom), free: top - last }
+        })
+        assert.ok(at.docks === 1 && at.still && at.menu <= 1 && at.free >= 0, `${path} ${height} ${JSON.stringify(at)}`)
+      }
+    }
+    await phone.page.setViewportSize({ width, height: 850 })
     for (const path of ['', 'meteo', 'maison', 'travail', 'agenda', 'repas', 'courses', 'taches', 'reglages']) {
       await phone.go(path)
       await phone.page.waitForTimeout(100)

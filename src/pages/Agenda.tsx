@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addDays, addMonths, dayMonth, eventHour, eventsOn, longDay, monthName, monthOf, shortDay, today, weekOf } from '../lib/calendar'
 import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
+import { Dock } from '../ui/Dock'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
 import { Icon } from '../ui/Icon'
 import { Who } from '../ui/Who'
@@ -72,9 +73,11 @@ export function Agenda() {
             : <p className="empty">Rien de prévu.</p>}
         </section>
       )}
-      <button className="primary big" disabled={!online} onClick={() => setEditing({ title: '', starts_on: view === 'Semaine' && week.includes(now) ? now : day })}>
-        Ajouter un rendez-vous
-      </button>
+      <Dock>
+        <button className="primary big" disabled={!online} onClick={() => setEditing({ title: '', starts_on: view === 'Semaine' && week.includes(now) ? now : day })}>
+          Ajouter un rendez-vous
+        </button>
+      </Dock>
       {editing && <EventSheet event={editing} onClose={() => setEditing(null)} />}
     </>
   )
