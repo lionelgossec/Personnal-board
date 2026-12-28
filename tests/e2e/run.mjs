@@ -20,7 +20,7 @@ const github = await generateKeyPair('RS256')
 const received = []
 let pushStatus = 201
 // Faux OpenAI : note ce qui lui est envoyé et répond ce que l'essai a préparé.
-const openai = { calls: [], said: '', items: [] }
+const openai = { calls: [], said: '', items: [], refuse: '' }
 const outside = createServer(async (req, res) => {
   if (req.url === '/jwks') return res.end(JSON.stringify({ keys: [{ ...(await exportJWK(github.publicKey)), kid: 'k', alg: 'RS256' }] }))
   const chunks = []
@@ -29,6 +29,10 @@ const outside = createServer(async (req, res) => {
     const body = Buffer.concat(chunks)
     openai.calls.push({ url: req.url, key: req.headers.authorization, body })
     res.setHeader('Content-Type', 'application/json')
+    if (openai.refuse && req.url.endsWith(openai.refuse)) {
+      res.statusCode = 403
+      return res.end(JSON.stringify({ error: { code: 'model_not_found', message: 'Project does not have access to model' } }))
+    }
     return res.end(JSON.stringify(req.url.endsWith('transcriptions')
       ? { text: openai.said, usage: { type: 'duration', seconds: 4 } }
       : {
@@ -334,6 +338,19 @@ try {
     assert.doesNotMatch(JSON.stringify(sent), /Alix|Camille|Beurre|plombier|Quiche/)
     assert.equal((await fn('assistant', { audio: '', type: 'audio/webm' }, { apikey: 'local' })).status, 401)
     assert.equal((await db.pool.query('select spent from private.ai_usage')).rows[0].spent, String(Math.ceil(4 * 75 + 500 * 0.2 + 100 * 1.2)))
+  })
+
+  await step('assistant : un refus d’OpenAI est expliqué et ne compte pas dans le plafond', async () => {
+    const spent = async () => Number((await db.pool.query('select spent from private.ai_usage')).rows[0].spent)
+    for (const [refuse, cost] of [['transcriptions', 0], ['responses', 4 * 75]]) {
+      const before = await spent()
+      openai.refuse = refuse
+      await dictate(phone, 'Ajoute du lait', [])
+      await phone.page.getByText('n’a pas accès au modèle').waitFor()
+      await phone.button('Annuler').click()
+      assert.equal(await spent(), before + cost)
+    }
+    openai.refuse = ''
   })
 
   await step('assistant : rien à ajouter, puis plafond de 5 $ atteint', async () => {
