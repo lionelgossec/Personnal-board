@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { today } from '../lib/calendar'
-import { useAwake } from '../lib/device'
 import { useHome } from '../lib/store'
 import { shortTime } from '../lib/tasks'
 import type { WorkItem, WorkKind } from '../lib/types'
@@ -13,29 +12,27 @@ import { Sheet } from './Sheet'
 
 const isLate = (item: WorkItem) => !item.done_at && !!item.due_on && item.due_on < today()
 
-/** `list` : par heure (« Ma journée », « À venir »), à cocher, ou dates limites avec le temps restant. */
-export function WorkRow({ item, list, onOpen }: { item: WorkItem; list: 'day' | 'later' | 'check' | 'deadline' | 'over'; onOpen: () => void }) {
+/** Un rendez-vous ou une concentration commence par son heure ; le reste se coche. */
+export function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: () => void }) {
   const { workItems, online, toggleWork } = useHome()
-  const hours = list === 'day' || list === 'later'
-  const info = workInfo(item, workItems, hours)
-  const tick = list === 'check' || list === 'deadline' || (list === 'over' && !!item.done_at)
-  const soon = list === 'deadline' && Date.parse(item.due_on!) - Date.parse(today()) <= 3 * 86_400_000
+  const lasts = item.kind === 'meeting' || item.kind === 'focus'
+  const deadline = isDeadline(item) && !item.done_at
+  const soon = deadline && Date.parse(item.due_on!) - Date.parse(today()) <= 3 * 86_400_000
   return (
     <li className={item.done_at ? 'done' : undefined}>
-      {tick && (
+      {(!lasts || item.done_at) && (
         <button className="tick" disabled={!online} aria-pressed={!!item.done_at} aria-label={`Fait : ${item.title}`} onClick={() => toggleWork(item)}>
           <span className="box">{item.done_at && <Icon name="check" size={16} />}</span>
         </button>
       )}
       <button className="row" onClick={onOpen}>
-        {hours && <span className="hour">{isDeadline(item) || !item.start_time ? '' : shortTime(item.start_time)}</span>}
+        {lasts && !item.done_at && <span className="hour">{item.start_time ? shortTime(item.start_time) : 'Journée'}</span>}
         <span className="label">
           {item.title}
-          {info && <span className={isLate(item) && tick ? 'due late' : 'due'}>{info}</span>}
+          <span className={isLate(item) && !lasts ? 'due late' : 'due'}>{workInfo(item, workItems)}</span>
         </span>
-        {list === 'deadline'
-          ? <span className={soon ? 'who document' : 'who task'}>{countdown(item.due_on!)}</span>
-          : <span className={`who ${item.kind}`}>{workName[item.kind]}</span>}
+        {deadline && <span className={soon ? 'who document' : 'who task'}>{countdown(item.due_on!)}</span>}
+        {item.done_at && <span className={`who ${item.kind}`}>{workName[item.kind]}</span>}
       </button>
     </li>
   )
@@ -171,53 +168,3 @@ export function WorkForm({ item, start, onClose, onSave, onFocus }: {
   )
 }
 
-const clock = (seconds: number) => {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const hours = Math.floor(seconds / 3600)
-  return `${hours ? `${hours}:` : ''}${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`
-}
-
-/** Le minuteur se règle sur l'heure de fin : il reste juste même si le téléphone s'est endormi. */
-export function FocusSheet({ item, onClose }: { item: WorkItem; onClose: () => void }) {
-  const { workItems, online, toggleWork } = useHome()
-  const awake = useAwake()
-  const [end, setEnd] = useState(() => Date.now() + item.minutes * 60_000)
-  /** Temps restant au moment de la pause, ou null. */
-  const [paused, setPaused] = useState<number | null>(null)
-  const [now, setNow] = useState(() => Date.now())
-  const rang = useRef(false)
-  const left = Math.max(0, paused ?? end - now)
-  const over = left === 0
-
-  useEffect(() => {
-    if (paused !== null || over) return
-    const timer = setInterval(() => setNow(Date.now()), 500)
-    return () => clearInterval(timer)
-  }, [paused, over])
-  useEffect(() => {
-    if (!over || rang.current) return
-    rang.current = true
-    navigator.vibrate?.([300, 150, 300])
-  }, [over])
-
-  return (
-    <Sheet title={over ? 'C’est fini, bravo' : 'Concentration'} onClose={onClose} guard={!over}>
-      <div className="timer">
-        <strong>{item.title}</strong>
-        <span className="hint">{workInfo(item, workItems)}</span>
-        <span className="left" role="timer">{clock(Math.ceil(left / 1000))}</span>
-      </div>
-      {!over && (
-        <button className="soft" onClick={() => {
-          const at = Date.now()
-          setNow(at)
-          if (paused === null) setPaused(Math.max(0, end - at))
-          else { setEnd(at + paused); setPaused(null) }
-        }}>{paused === null ? 'Pause' : 'Reprendre'}</button>
-      )}
-      <button className="primary big" disabled={!online} onClick={() => { onClose(); void toggleWork(item) }}>J’ai fini</button>
-      <button className="quiet" onClick={onClose}>Arrêter sans terminer</button>
-      {!over && <p className="hint">{awake ? 'L’écran reste allumé.' : 'Garde cet écran ouvert.'} Pour couper les autres applications, active « Ne pas déranger » sur ton téléphone.</p>}
-    </Sheet>
-  )
-}

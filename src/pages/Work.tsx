@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { addDays, longDay, today } from '../lib/calendar'
 import { remember, remembered } from '../lib/device'
-import { useKept } from '../lib/kept'
 import { useHome } from '../lib/store'
-import { dayLabel } from '../lib/tasks'
 import type { WorkItem } from '../lib/types'
 import { blankWork, inText, sortWork, suggest } from '../lib/work'
+import { FocusSheet, FocusTile, useFocus } from '../ui/Focus'
 import { Icon } from '../ui/Icon'
 import { WorkVoiceButton } from '../ui/Voice'
-import { FocusSheet, WorkForm, WorkRow } from '../ui/Work'
+import { WorkForm, WorkRow } from '../ui/Work'
 
 /** Une proposition à la fois. Un refus est retenu sur l'appareil. */
 function Suggestion() {
@@ -55,52 +54,56 @@ function Suggestion() {
   )
 }
 
-type View = 'today' | 'later' | 'over'
-const views: [View, string][] = [['today', 'Aujourd’hui'], ['later', 'À venir'], ['over', 'Fait']]
+/** Les premières lignes, puis le reste à la demande. */
+function Tile({ title, items, limit, empty, onOpen }: { title: string; items: WorkItem[]; limit: number; empty: string; onOpen: (id: string) => void }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? items : items.slice(0, limit)
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+      {items.length === 0 && <p className="empty">{empty}</p>}
+      {shown.length > 0 && <ul className="rows">{shown.map((i) => <WorkRow key={i.id} item={i} onOpen={() => onOpen(i.id)} />)}</ul>}
+      {items.length > limit && <button className="quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Voir moins' : `Voir les ${items.length} éléments`}</button>}
+    </section>
+  )
+}
 
 export function Work() {
   const { workItems, loaded, online } = useHome()
-  const [view, setView] = useKept<View>('travail', 'today')
+  const timer = useFocus()
   const [openId, setOpenId] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [focusId, setFocusId] = useState<string | null>(null)
+  const [panel, setPanel] = useState<'add' | 'focus' | null>(null)
   if (!loaded) return <p className="empty">{online ? 'Chargement…' : 'Ton travail reviendra avec le réseau.'}</p>
-  const { day, deadlines, todo, later, over } = sortWork(workItems)
+  const now = new Date().toTimeString().slice(0, 5)
+  const { focus, meetings, todo, over } = sortWork(workItems, today(), now)
   const open = workItems.find((i) => i.id === openId)
-  const focus = workItems.find((i) => i.id === focusId)
-  const card = (title: string, items: WorkItem[], list: 'day' | 'later' | 'check' | 'deadline') => items.length > 0 && (
-    <section className="card" key={title}>
-      <h2>{title}</h2>
-      <ul className="rows">{items.map((i) => <WorkRow key={i.id} item={i} list={list} onOpen={() => setOpenId(i.id)} />)}</ul>
-    </section>
-  )
+  const close = () => setPanel(null)
   return (
     <>
       <div className="pair even">
-        <button className="primary big" disabled={!online} onClick={() => setAdding(true)}>Ajouter</button>
+        <button className="primary big" disabled={!online} onClick={() => setPanel('add')}>Ajouter</button>
         <WorkVoiceButton />
       </div>
+      <FocusTile focus={timer} onOpen={() => setPanel('focus')}>
+        {focus.length > 0 && <ul className="rows" aria-label="Concentrations prévues">{focus.slice(0, 3).map((i) => <WorkRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>}
+      </FocusTile>
+      <Tile title="Prochaines réunions" items={meetings} limit={3} empty="Aucune réunion prévue." onOpen={setOpenId} />
+      <Tile title="Tâches et rendus" items={todo} limit={6} empty="Rien à faire ni à rendre." onOpen={setOpenId} />
       <Suggestion />
-      <div className="chips" role="group" aria-label="Affichage">
-        {views.map(([id, name]) => <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>{name}</button>)}
-      </div>
-      {view === 'today' && (
-        <>
-          {card('Ma journée', day, 'day') || <p className="empty">{workItems.length ? 'Rien à heure fixe aujourd’hui.' : 'Commence par une date à tenir : un document à rendre, une réponse que tu attends.'}</p>}
-          {card('Dates à tenir', deadlines, 'deadline')}
-          {card('À faire', todo, 'check')}
-        </>
+      {over.length > 0 && (
+        <details>
+          <summary>Terminé depuis 14 jours ({over.length})</summary>
+          <ul className="card rows">{over.map((i) => <WorkRow key={i.id} item={i} onOpen={() => setOpenId(i.id)} />)}</ul>
+        </details>
       )}
-      {view === 'later' && (later.length
-        ? later.map((g) => card(g.day === addDays(today(), 1) ? dayLabel(g.day) : longDay(g.day), g.items, 'later'))
-        : <p className="empty">Rien de prévu plus tard.</p>)}
-      {view === 'over' && (over.length
-        ? <ul className="card rows">{over.map((i) => <WorkRow key={i.id} item={i} list="over" onOpen={() => setOpenId(i.id)} />)}</ul>
-        : <p className="empty">Rien de terminé ces deux dernières semaines.</p>)}
       <p className="hint">Ni les autres membres du foyer ni l’iPad ne voient cet onglet. Dans Claude, dis « Ajoute dans mon travail… ».</p>
-      {open && <WorkForm key={open.id} item={open} start={open} onClose={() => setOpenId(null)} onFocus={() => { setOpenId(null); setFocusId(open.id) }} />}
-      {adding && <WorkForm start={blankWork} onClose={() => setAdding(false)} />}
-      {focus && <FocusSheet key={focus.id} item={focus} onClose={() => setFocusId(null)} />}
+      {open && <WorkForm key={open.id} item={open} start={open} onClose={() => setOpenId(null)} onFocus={() => {
+        setOpenId(null)
+        timer.start(open.minutes * 60_000, open.id)
+        setPanel('focus')
+      }} />}
+      {panel === 'add' && <WorkForm start={blankWork} onClose={close} />}
+      {panel === 'focus' && <FocusSheet focus={timer} onClose={close} />}
     </>
   )
 }

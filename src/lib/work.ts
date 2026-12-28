@@ -43,18 +43,16 @@ const byMoment = (a: WorkItem, b: WorkItem) => {
   return key(a).localeCompare(key(b)) || a.title.localeCompare(b.title, 'fr')
 }
 
-/** Les listes de l'onglet. Un rendez-vous ou un temps de concentration d'un jour passé n'est plus à faire. */
-export function sortWork(items: WorkItem[], today = localDay()) {
+/** Les tuiles de l'onglet. Un rendez-vous ou un temps de concentration d'un jour passé n'est plus à faire. */
+export function sortWork(items: WorkItem[], today = localDay(), now = '00:00') {
   const over = (i: WorkItem) => !!i.done_at || (lasts(i) && i.due_on! < today)
   const open = items.filter((i) => !over(i)).sort(byMoment)
-  const timed = (i: WorkItem) => !isDeadline(i) && i.kind !== 'task' && i.due_on === today
-  const later = open.filter((i) => i.due_on && i.due_on > today)
   const recent = addDays(today, -14)
   return {
-    day: open.filter(timed),
-    deadlines: open.filter((i) => isDeadline(i) && i.due_on! <= addDays(today, 14)),
-    todo: open.filter((i) => !isDeadline(i) && !timed(i) && (!i.due_on || i.due_on <= today)),
-    later: [...new Set(later.map((i) => i.due_on!))].map((day) => ({ day, items: later.filter((i) => i.due_on === day) })),
+    focus: open.filter((i) => i.kind === 'focus'),
+    // Une réunion d'aujourd'hui reste jusqu'à sa fin.
+    meetings: open.filter((i) => i.kind === 'meeting' && (i.due_on! > today || span(i)[1] > toMinutes(now))),
+    todo: open.filter((i) => !lasts(i)),
     over: items.filter((i) => over(i) && (i.done_at ? localDay(new Date(i.done_at)) : i.due_on!) >= recent)
       .sort((a, b) => (b.done_at ?? b.due_on!).localeCompare(a.done_at ?? a.due_on!)),
   }
@@ -62,7 +60,7 @@ export function sortWork(items: WorkItem[], today = localDay()) {
 
 /** Ce qui reste aujourd'hui à une heure dite, pour l'accueil. */
 export const nextToday = (items: WorkItem[], now: string, today = localDay()) =>
-  sortWork(items, today).day.filter((i) => i.start_time && span(i)[1] >= toMinutes(now))
+  items.filter((i) => !i.done_at && i.kind !== 'task' && !isDeadline(i) && i.due_on === today && i.start_time && span(i)[1] >= toMinutes(now)).sort(byMoment)
 
 export function countdown(day: string, today = localDay()) {
   const gap = Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000)
@@ -76,22 +74,22 @@ export const inText = (day: string) => lower(longDay(day))
 export const deadlineName = (i: Pick<WorkItem, 'kind' | 'waiting'>) =>
   i.kind === 'document' ? 'À rendre' : i.waiting ? 'Attendue' : 'À répondre'
 
-/** La ligne sous le nom. `dated` : la date est déjà dite par le titre de la liste. */
-export function workInfo(i: WorkItem, items: WorkItem[], dated = false, today = localDay()) {
+const near = (day: string, today: string) => (day <= addDays(today, 1) ? dayLabel(day, today) : longDay(day))
+
+/** La ligne sous le nom. */
+export function workInfo(i: WorkItem, items: WorkItem[], today = localDay()) {
   const at = i.start_time ? ` à ${shortTime(i.start_time)}` : ''
   if (isDeadline(i)) {
-    if (dated) return deadlineName(i) + at
     const planned = items.filter((f) => f.kind === 'focus' && f.target_id === i.id && !f.done_at && f.due_on! >= today).reduce((n, f) => n + f.minutes, 0)
     return `${deadlineName(i)} ${inText(i.due_on!)}${at}${planned ? `, ${duration(planned)} de prévu` : ''}`
   }
-  if (i.kind === 'meeting') return [i.end_time && `Jusqu’à ${shortTime(i.end_time)}`, i.place].filter(Boolean).join(', ')
+  if (i.kind === 'meeting') return [near(i.due_on!, today), i.end_time && `jusqu’à ${shortTime(i.end_time)}`, i.place].filter(Boolean).join(', ')
   if (i.kind === 'focus') {
     const target = items.find((t) => t.id === i.target_id)
-    return duration(i.minutes) + (target && target.title !== i.title ? `, pour ${target.title}` : '')
+    return `${near(i.due_on!, today)}, ${duration(i.minutes)}` + (target && target.title !== i.title ? `, pour ${target.title}` : '')
   }
-  if (dated) return ''
   if (!i.due_on) return 'Sans date'
-  return i.due_on < today ? `En retard ${lateSince(i.due_on, today)}` : dayLabel(i.due_on, today)
+  return i.due_on < today ? `En retard ${lateSince(i.due_on, today)}` : dayLabel(i.due_on, today) + at
 }
 
 /** Quand les notifications arriveront, en toutes lettres. */

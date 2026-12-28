@@ -879,26 +879,34 @@ try {
     await save()
     await add('Tâche', 'Trier les dossiers')
     await save()
-    await card('Dates à tenir').locator('li', { hasText: 'Rapport trimestriel' }).getByText('6 jours').waitFor()
-    await card('Dates à tenir').locator('li', { hasText: 'Devis' }).getByText('Hier').waitFor()
-    await card('Ma journée').getByText('Point du soir').waitFor()
-    await card('À faire').getByText('Sans date').waitFor()
+    await card('Tâches et rendus').locator('li', { hasText: 'Rapport trimestriel' }).getByText('6 jours').waitFor()
+    await card('Tâches et rendus').locator('li', { hasText: 'Devis' }).getByText('Hier').waitFor()
+    await card('Prochaines réunions').getByText('Point du soir').waitFor()
+    await card('Tâches et rendus').getByText('Sans date').waitFor()
 
     // Proposition : réserver du temps, puis relancer.
     await page.getByText('tu n’as pas prévu de temps').waitFor()
     await phone.shot('41-travail')
     await phone.button('Réserver ce temps').click()
     await page.getByText('Temps de concentration réservé').waitFor()
-    await card('Dates à tenir').getByText('1 h 30 de prévu').waitFor()
+    await card('Tâches et rendus').getByText('1 h 30 de prévu').waitFor()
     await phone.button('Me le rappeler').click()
     await page.getByText('Rappel ajouté pour demain').waitFor()
     assert.equal(await page.locator('.suggestion').count(), 0)
-    await phone.button('À venir').click()
-    await card('Demain').getByText('Relancer : Devis').waitFor()
-    await phone.shot('42-travail-a-venir')
+    await card('Tâches et rendus').locator('li', { hasText: 'Relancer : Devis' }).getByText('Demain à 09:00').waitFor()
+
+    // Une durée lance tout de suite ; le temps continue si l'application se ferme.
+    await phone.button('25 min').click()
+    await page.waitForFunction(() => /^24:5\d$/.test(document.querySelector('[role=timer]')?.textContent))
+    await sheet.getByText(/Ne pas déranger, et choisis 25 min/).waitFor()
+    await phone.shot('42-concentration-directe')
+    await page.reload()
+    await page.getByRole('button', { name: /^En cours, encore 24:\d\d$/ }).click()
+    await phone.button('Arrêter').click()
+    await phone.button('25 min').waitFor()
 
     // Concentration : minuteur, pause, fini. Le temps suit l'horloge.
-    await page.locator('.row', { hasText: 'Concentration' }).first().click()
+    await page.getByRole('list', { name: 'Concentrations prévues' }).locator('.row').first().click()
     await phone.button('Démarrer maintenant').click()
     const left = page.getByRole('timer')
     await page.waitForFunction(() => /^1:29:5\d$/.test(document.querySelector('[role=timer]')?.textContent))
@@ -910,21 +918,20 @@ try {
     await phone.shot('43-concentration')
     await phone.button('J’ai fini').click()
     await page.locator('.toast', { hasText: 'Fait' }).waitFor()
-    await phone.button('Fait').click()
-    await phone.tick('Rapport trimestriel').waitFor()
+    await page.getByText('Terminé depuis 14 jours (1)').click()
+    await page.locator('details').getByText('Rapport trimestriel').waitFor()
     await phone.undo()
-    await page.getByText('Rien de terminé').waitFor()
+    await page.locator('details').waitFor({ state: 'detached' })
 
     // Modifier, cocher.
-    await phone.button('Aujourd’hui').click()
-    await card('Dates à tenir').locator('.row', { hasText: 'Rapport trimestriel' }).click()
+    await card('Tâches et rendus').locator('.row', { hasText: 'Rapport trimestriel' }).click()
     await phone.button('1 semaine avant').click()
     await sheet.getByRole('button', { name: 'Enregistrer' }).click()
     await page.locator('.toast', { hasText: 'Modifié' }).waitFor()
     assert.deepEqual((await db.pool.query(`select alert_days from work_items where kind = 'document'`)).rows[0].alert_days, [7, 3, 1, 0])
     await phone.tick('Trier les dossiers').click()
     await page.locator('.toast', { hasText: 'Fait' }).waitFor()
-    await card('À faire').waitFor({ state: 'detached' })
+    await card('Tâches et rendus').getByText('Trier les dossiers').waitFor({ state: 'detached' })
 
     // La voix depuis cet onglet reste dans cet onglet.
     await db.pool.query('delete from private.ai_usage')
@@ -950,7 +957,7 @@ try {
     assert.deepEqual(await counts(), before)
     assert.match(openai.calls[1].body.toString(), /espace de travail personnel/)
     assert.doesNotMatch(openai.calls[1].body.toString(), /Devis|Rapport trimestriel|Alix/)
-    await card('Dates à tenir').getByText('Bilan annuel').waitFor()
+    await card('Tâches et rendus').getByText('Bilan annuel').waitFor()
 
     // Claude, avec le jeton du responsable.
     const alix = (await db.pool.query(`select id from auth.users where email = 'alix@example.com'`)).rows[0].id
@@ -962,7 +969,7 @@ try {
     assert.match(await claude({ kind: 'work', type: 'answer', title: 'Avis du service juridique', date: day(3), waiting: true }), /C'est ajouté/)
     assert.match(await claude({ kind: 'work', type: 'focus', title: 'Écrire', date: day(3) }), /time manquant/)
     await phone.wake()
-    await card('Dates à tenir').getByText('Avis du service juridique').waitFor()
+    await card('Tâches et rendus').getByText('Avis du service juridique').waitFor()
 
     // Sur l'accueil, une seule ligne ; rien chez les autres, ni dans l'agenda commun.
     await phone.go('')

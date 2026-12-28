@@ -24,11 +24,13 @@ test('chaque élément va dans la bonne liste', () => {
     item({ title: 'dans un mois', kind: 'document', due_on: '2027-02-05' }),
     item({ title: 'fini', done_at: '2027-01-05T08:00:00Z' }),
     item({ title: 'vieux', kind: 'focus', due_on: '2026-12-01', start_time: '10:00:00' }),
-  ], now)
-  expect(names(lists.day)).toEqual(['rappel', 'réunion'])
-  expect(names(lists.deadlines)).toEqual(['Rapport'])
-  expect(names(lists.todo)).toEqual(['rappel oublié', 'sans date'])
-  expect(lists.later.map((g) => [g.day, names(g.items)])).toEqual([['2027-01-06', ['demain']], ['2027-01-08', ['Rapport']], ['2027-02-05', ['dans un mois']]])
+    item({ title: 'écrire', kind: 'focus', due_on: '2027-01-06', start_time: '09:00:00' }),
+    item({ title: 'réunion demain', kind: 'meeting', due_on: '2027-01-06', start_time: '08:00:00' }),
+  ], now, '10:30')
+  expect(names(lists.focus)).toEqual(['écrire'])
+  expect(names(lists.meetings)).toEqual(['réunion', 'réunion demain'])
+  expect(names(sortWork([item({ title: 'réunion', kind: 'meeting', due_on: now, start_time: '10:00:00' })], now, '11:00').meetings)).toEqual([])
+  expect(names(lists.todo)).toEqual(['rappel oublié', 'rappel', 'demain', 'Rapport', 'dans un mois', 'sans date'])
   expect(names(lists.over)).toEqual(['fini', 'réunion passée'])
 })
 
@@ -44,8 +46,8 @@ test('l’accueil ne montre que ce qui vient encore aujourd’hui', () => {
 
 test('les textes disent la date, le temps prévu et les alertes à venir', () => {
   const focus = item({ title: 'Écrire', kind: 'focus', due_on: '2027-01-06', start_time: '10:00:00', target_id: 'Rapport' })
-  expect(workInfo(report, [report, focus], false, now)).toBe('À rendre vendredi 8 janvier à 17:00, 1 h 30 de prévu')
-  expect(workInfo(focus, [report, focus], true, now)).toBe('1 h 30, pour Rapport')
+  expect(workInfo(report, [report, focus], now)).toBe('À rendre vendredi 8 janvier à 17:00, 1 h 30 de prévu')
+  expect(workInfo(focus, [report, focus], now)).toBe('Demain, 1 h 30, pour Rapport')
   expect([countdown('2027-01-02', now), countdown('2027-01-04', now), countdown('2027-01-08', now)]).toEqual(['Retard 3 j', 'Hier', '3 jours'])
   expect([duration(25), duration(120), duration(65)]).toEqual(['25 min', '2 h', '1 h 05'])
   const noon = new Date(2027, 0, 5, 12)
