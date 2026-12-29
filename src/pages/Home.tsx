@@ -10,6 +10,7 @@ import type { Event, HomeItem, Task, WorkItem } from '../lib/types'
 import { homeWork, nextToday } from '../lib/work'
 import { Dock } from '../ui/Dock'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
+import { Icon } from '../ui/Icon'
 import { ReminderCard } from '../ui/Reminders'
 import { ShoppingList } from '../ui/Shopping'
 import { HouseTaskRow } from '../ui/House'
@@ -147,12 +148,14 @@ export function PhoneHome() {
       <div className="below" ref={below}>
         <ReminderCard />
         <div className="tiles">
-          <a className="tile peach" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
+          <a className="tile" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
+            <Icon name="meal" size={20} />
             <span>Ce soir</span>
             <strong>{loaded ? tonight || 'À choisir' : '…'}</strong>
             <span className="clip">{recipe ? 'Voir la recette' : 'Voir la semaine'}</span>
           </a>
           <a className="tile" href="#/courses">
+            <Icon name="basket" size={20} />
             <span>Courses</span>
             <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
             <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>
