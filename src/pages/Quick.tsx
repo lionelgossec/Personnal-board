@@ -51,15 +51,15 @@ export function Quick({ talk }: { talk?: boolean }) {
     setSaving(false)
   }
 
-  const places: { name: string; info: string; icon: IconName; color: string; run: () => void }[] = [
-    { name: 'Tâche', info: 'Dans la liste commune', icon: 'tasks', color: 'sage', run: () => save(async () => {
+  const places: { name: string; info: string; icon: IconName; run: () => void }[] = [
+    { name: 'Tâche', info: 'Dans la liste commune', icon: 'tasks', run: () => save(async () => {
       const id = await addTask({ title, assignee_id: selfId(me) })
       if (id) say({ text: 'Tâche ajoutée', ...(me.role !== 'kiosk' && { action: { label: 'Compléter', run: () => setPanel({ name: 'task', id }) } }) })
       return id
     }) },
-    { name: 'Rendez-vous', info: 'Dans l’agenda commun', icon: 'calendar', color: 'sky', run: () => open('event') },
-    ...(owner ? [{ name: 'Travail', info: 'Visible par toi seul', icon: 'briefcase' as const, color: 'peach', run: () => open('work') }] : []),
-    { name: 'Courses', info: 'Dans la liste de courses', icon: 'basket', color: '', run: () => save(async () => {
+    { name: 'Rendez-vous', info: 'Dans l’agenda commun', icon: 'calendar', run: () => open('event') },
+    ...(owner ? [{ name: 'Travail', info: 'Visible par toi seul', icon: 'briefcase' as const, run: () => open('work') }] : []),
+    { name: 'Courses', info: 'Dans la liste de courses', icon: 'basket', run: () => save(async () => {
       const same = loaded && items.find((i) => !i.done_at && itemKey(i.label) === itemKey(title))
       if (same) {
         say(`${same.label} : déjà dans la liste`)
@@ -79,8 +79,8 @@ export function Quick({ talk }: { talk?: boolean }) {
       <Dock className="adding">
         <div className="tiles places" role="group" aria-label="Où le ranger ?">
           {places.map((p) => (
-            <button key={p.name} className={`tile ${p.color}`} disabled={!online || saving} onClick={p.run}>
-              <Icon name={p.icon} />
+            <button key={p.name} className="tile" disabled={!online || saving} onClick={p.run}>
+              <Icon name={p.icon} size={20} />
               <strong>{p.name}</strong>
               <span>{p.info}</span>
             </button>

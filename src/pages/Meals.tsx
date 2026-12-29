@@ -23,7 +23,7 @@ export function Meals({ tab }: { tab: keyof typeof tabs }) {
   if (!loaded) return <p className="empty">{online ? 'Chargement…' : 'Les repas reviendront avec le réseau.'}</p>
   return (
     <>
-      <div className="chips" role="group" aria-label="Affichage">
+      <div className="chips views" role="group" aria-label="Affichage">
         {(Object.keys(tabs) as (keyof typeof tabs)[]).map((t) => <button key={t} aria-pressed={tab === t} onClick={() => replaceHash(tabs[t])}>{t}</button>)}
       </div>
       {tab === 'Semaine' ? <MealWeek /> : tab === 'Recettes' ? <RecipeBook /> : <History />}
@@ -78,10 +78,10 @@ export function MealWeek({ compact }: { compact?: boolean }) {
           // L'accueil et l'iPad partagé ouvrent la recette pour cuisiner ; l'onglet Repas change le menu.
           const recipe = compact || !canEdit ? recipes.find((r) => r.id === meal?.recipe_id) : undefined
           return (
-            <li key={d}>
+            <li key={d} className={d === now ? 'now' : undefined}>
               <button className="row" disabled={!canEdit && !recipe}
                 onClick={() => { if (recipe) location.hash = `#/recette/${recipe.id}`; else setStep({ name: 'meal', day: d }) }}>
-                <span className={d === now ? 'weekday now' : 'weekday'}>{weekday(d)}</span>
+                <span className="weekday">{weekday(d)}</span>
                 <span className={dish ? 'label' : 'label none'}>{dish || (canEdit ? 'À choisir' : 'Pas encore choisi')}
                   {!compact && dish && <span className="due">{stateOf(d)}</span>}
                 </span>

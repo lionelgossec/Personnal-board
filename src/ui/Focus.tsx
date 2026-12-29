@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { remember, remembered, useAwake } from '../lib/device'
 import { useHome } from '../lib/store'
 import { duration, durations, quietMinutes, workInfo } from '../lib/work'
@@ -53,13 +53,13 @@ export function FocusTile({ focus: { running, start }, onOpen, onAdd, children }
   const left = Math.max(0, (running?.end ?? 0) - useNow(running !== null))
   const item = workItems.find((i) => i.id === running?.item)
   return (
-    <section className="card focus-tile">
+    <section className="card">
       <TileHead title="Concentration" label="Prévoir une concentration" onAdd={onAdd} />
       {left > 0 ? (
         <button className="primary big" onClick={onOpen}>{item?.title ?? 'En cours'}, encore {clock(Math.ceil(left / 1000))}</button>
       ) : (
         <div className="lengths" role="group" aria-label="Lancer une concentration">
-          {durations.map((n) => <button key={n} className="primary" onClick={() => { start(n * 60_000, null); onOpen() }}>{duration(n)}</button>)}
+          {durations.map((n) => <button key={n} style={{ '--part': `${n / 1.2}%` } as CSSProperties} onClick={() => { start(n * 60_000, null); onOpen() }}>{duration(n)}</button>)}
         </div>
       )}
       {children}

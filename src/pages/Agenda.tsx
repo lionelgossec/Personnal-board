@@ -24,7 +24,7 @@ export function Agenda() {
   if (!loaded) return <p className="empty">{online ? 'Chargement…' : 'L’agenda reviendra avec le réseau.'}</p>
   return (
     <>
-      <div className="chips" role="group" aria-label="Affichage">
+      <div className="chips views" role="group" aria-label="Affichage">
         {views.map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>)}
         {day !== now && <button className="ghost" onClick={() => setDay(now)}>Aujourd’hui</button>}
       </div>

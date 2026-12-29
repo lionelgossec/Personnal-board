@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { toWork } from './assistant'
 import type { Event, WorkItem } from './types'
-import { alertText, blankWork, countdown, duration, nextToday, quietMinutes, sortWork, suggest, tidyWork, workInfo } from './work'
+import { alertText, blankWork, countdown, duration, homeWork, nextToday, quietMinutes, sortWork, suggest, tidyWork, workInfo } from './work'
 
 const now = '2027-01-05' // un mardi
 const item = (fields: Partial<WorkItem>): WorkItem => ({ ...blankWork, id: fields.title ?? 'x', title: 'x', done_at: null, created_at: '', deleted_at: null, ...fields })
@@ -42,6 +42,15 @@ test('l’accueil ne montre que ce qui vient encore aujourd’hui', () => {
     item({ title: 'journée', kind: 'meeting', due_on: now }),
   ]
   expect(names(nextToday(items, '09:00', now))).toEqual(['en cours', 'après'])
+})
+
+test('les tâches du travail vont dans le « À faire » de l’accueil', () => {
+  const task = (title: string, due_on: string | null) => item({ title, due_on })
+  expect(names(homeWork([
+    task('aujourd’hui', now), task('sans date', null), task('plus tard', '2027-02-01'), task('retard', '2027-01-02'), { ...task('faite', now), done_at: now },
+    report, item({ title: 'loin', kind: 'document', due_on: '2027-01-09' }), item({ title: 'réunion', kind: 'meeting', due_on: now }),
+    item({ title: 'rappel à venir', kind: 'reminder', due_on: now, start_time: '15:00:00' }), item({ title: 'rappel passé', kind: 'reminder', due_on: now, start_time: '08:00:00' }),
+  ], '12:00', now))).toEqual(['retard', 'aujourd’hui', 'rappel passé', 'Rapport', 'plus tard', 'sans date'])
 })
 
 test('les textes disent la date, le temps prévu et les alertes à venir', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { today } from '../lib/calendar'
 import { useHome } from '../lib/store'
 import { shortTime } from '../lib/tasks'
@@ -24,14 +24,14 @@ export function TileHead({ title, label, onAdd }: { title: string; label: string
 
 const isLate = (item: WorkItem) => !item.done_at && !!item.due_on && item.due_on < today()
 
-/** Un rendez-vous ou une concentration commence par son heure ; le reste se coche. */
-export function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: () => void }) {
+/** Un rendez-vous ou une concentration commence par son heure ; le reste se coche. `home` : sur l'accueil, l'étiquette dit « Travail ». */
+export function WorkRow({ item, home, total = 1, onOpen, children }: { item: WorkItem; home?: boolean; total?: number; onOpen: () => void; children?: ReactNode }) {
   const { workItems, online, toggleWork } = useHome()
   const lasts = item.kind === 'meeting' || item.kind === 'focus'
   const deadline = isDeadline(item) && !item.done_at
   const soon = deadline && Date.parse(item.due_on!) - Date.parse(today()) <= 3 * 86_400_000
   return (
-    <li className={item.done_at ? 'done' : undefined}>
+    <li className={item.done_at ? 'done' : home ? 'work' : undefined}>
       {(!lasts || item.done_at) && (
         <button className="tick" disabled={!online} aria-pressed={!!item.done_at} aria-label={`Fait : ${item.title}`} onClick={() => toggleWork(item)}>
           <span className="box">{item.done_at && <Icon name="check" size={16} />}</span>
@@ -41,12 +41,23 @@ export function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: () => void }
         {lasts && !item.done_at && <span className="hour">{item.start_time ? shortTime(item.start_time) : 'Journée'}</span>}
         <span className="label">
           {item.title}
-          <span className={isLate(item) && !lasts ? 'due late' : 'due'}>{workInfo(item, workItems)}</span>
+          <span className={isLate(item) && !lasts ? 'due late' : 'due'}>{workInfo(item, workItems)}{total > 1 && ` · ${total} au travail`}</span>
         </span>
-        {deadline && <span className={soon ? 'who document' : 'who task'}>{countdown(item.due_on!)}</span>}
-        {item.done_at && <span className={`who ${item.kind}`}>{workName[item.kind]}</span>}
+        {home ? <span className="who work">Travail</span> : deadline && <span className={soon ? 'who soon' : 'who'}>{countdown(item.due_on!)}</span>}
+        {item.done_at && <span className="who">{workName[item.kind]}</span>}
       </button>
+      {children}
     </li>
+  )
+}
+
+/** Sur l'accueil, parmi les tâches du foyer : se coche et s'ouvre sur place. `total`, sur la première ligne : les autres sont peut-être masquées faute de place. */
+export function WorkTodoRow({ item, total }: { item: WorkItem; total?: number }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <WorkRow home item={item} total={total} onOpen={() => setOpen(true)}>
+      {open && <WorkForm item={item} start={item} onClose={() => setOpen(false)} />}
+    </WorkRow>
   )
 }
 
@@ -61,7 +72,7 @@ export function WorkHomeRow({ items: [next, ...rest] }: { items: WorkItem[] }) {
           {next.title}
           {rest.length > 0 && <span className="due">Puis {rest.length} {rest.length > 1 ? 'autres' : 'autre'} au travail</span>}
         </span>
-        <span className="who focus">Travail</span>
+        <span className="who work">Travail</span>
       </a>
     </li>
   )

@@ -3,14 +3,16 @@ import { dueHouse } from '../lib/house'
 import { remember, remembered } from '../lib/device'
 import { useHome } from '../lib/store'
 import { doneTasks, localDay, openTasks, selfId } from '../lib/tasks'
+import { homeWork } from '../lib/work'
 import { addDays } from '../lib/calendar'
 import { AddForm } from '../ui/AddForm'
 import { HouseTaskRow } from '../ui/House'
 import { Icon } from '../ui/Icon'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
+import { WorkTodoRow } from '../ui/Work'
 
 export function TaskLists({ compact }: { compact?: boolean }) {
-  const { tasks, homeItems, loaded, members, me, online, addTask, patchTask } = useHome()
+  const { tasks, homeItems, workItems, loaded, members, me, online, addTask, patchTask } = useHome()
   // undefined : toutes ; null : « Nous deux ». Retenu sur l'appareil ; l'accueil large montre toujours tout.
   const [chosen, setChosen] = useState(() => remembered('filtre'))
   const filter = compact || !chosen ? undefined : chosen === 'deux' ? null : members.some((m) => m.id === chosen) ? chosen : undefined
@@ -27,6 +29,8 @@ export function TaskLists({ compact }: { compact?: boolean }) {
   const shown = tasks.filter((t) => filter === undefined || t.assignee_id === filter)
   const house = dueHouse(homeItems).filter((i) => filter === undefined || i.assignee_id === filter)
   const open = openTasks(shown)
+  // Le travail ne se montre que sur l'accueil, à son propriétaire.
+  const work = compact ? homeWork(workItems, new Date().toTimeString().slice(0, 5)) : []
   const done = doneTasks(shown)
   const people = members.filter((m) => m.role !== 'kiosk')
   const toOpen = tasks.find((t) => t.id === openId)
@@ -73,10 +77,11 @@ export function TaskLists({ compact }: { compact?: boolean }) {
         <p className="empty">{online ? 'Chargement des tâches…' : 'Les tâches reviendront avec le réseau.'}</p>
       ) : (
         <>
-          {open.length + house.length > 0
+          {open.length + house.length + work.length > 0
             ? (
               <ul className="card rows">
                 {house.map((i) => <HouseTaskRow key={i.id} item={i} />)}
+                {work.map((i) => <WorkTodoRow key={i.id} item={i} />)}
                 {open.map((t) => <TaskRow key={t.id} task={t} onOpen={(task) => setOpenId(task.id)} />)}
               </ul>
             )

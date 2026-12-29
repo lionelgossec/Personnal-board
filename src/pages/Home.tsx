@@ -6,14 +6,15 @@ import { mealName } from '../lib/meals'
 import { toBuy } from '../lib/shopping'
 import { useHome } from '../lib/store'
 import { isOverdue, openTasks } from '../lib/tasks'
-import type { Event, HomeItem, Task } from '../lib/types'
-import { nextToday } from '../lib/work'
+import type { Event, HomeItem, Task, WorkItem } from '../lib/types'
+import { homeWork, nextToday } from '../lib/work'
 import { Dock } from '../ui/Dock'
 import { EventRow, EventSheet, type EventDraft } from '../ui/Events'
+import { Icon } from '../ui/Icon'
 import { ReminderCard } from '../ui/Reminders'
 import { ShoppingList } from '../ui/Shopping'
 import { HouseTaskRow } from '../ui/House'
-import { WorkHomeRow } from '../ui/Work'
+import { WorkHomeRow, WorkTodoRow } from '../ui/Work'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 import { VoiceButton } from '../ui/Voice'
 import { HouseTile } from './House'
@@ -48,12 +49,18 @@ function TodayCard() {
   )
 }
 
-type Todo = { late: boolean; house: HomeItem } | { late: boolean; task: Task }
+type Todo = { late: boolean; house: HomeItem } | { late: boolean; task: Task } | { late: boolean; work: WorkItem }
+
+function lastTask(rows: HTMLElement[]) {
+  const work = rows.filter((row) => row.classList.contains('work'))
+  const last = rows.length - 1
+  return rows.splice(work.length === 1 && work[0] === rows[last] ? last - 1 : last, 1)[0]
+}
 
 /**
  * Tient l'accueil du téléphone dans l'écran : retire des lignes tant que le bas passe sous le bouton pour parler, fixé au-dessus du menu.
  * La liste la plus longue cède d'abord, à égalité les tâches ; chacune garde une ligne, et « Tout voir (n) » dit le total.
- * Aux rendez-vous, ceux qui sont passés partent en premier.
+ * Aux rendez-vous, ceux qui sont passés partent en premier. Aux tâches, la dernière du travail reste.
  */
 function useFit() {
   const page = useRef<HTMLDivElement>(null)
@@ -68,7 +75,7 @@ function useFit() {
     const leaving = [...past, ...events.filter((row) => !past.includes(row)).reverse()]
     const room = menu.getBoundingClientRect().top - 10
     while (below.current.getBoundingClientRect().bottom + scrollY > room && Math.max(leaving.length, tasks.length) > 1) {
-      const row = leaving.length > tasks.length ? leaving.shift()! : tasks.pop()!
+      const row = leaving.length > tasks.length ? leaving.shift()! : lastTask(tasks)
       row.hidden = true
     }
   }).current
@@ -87,26 +94,32 @@ function useFit() {
   return { page, below }
 }
 
-/** Quatre lignes au plus. Les retards n'en prennent que deux s'il y a de quoi remplir le reste. */
-function shortList(house: HomeItem[], open: Task[]) {
+/** Quatre lignes au plus. Les retards n'en prennent que deux s'il y a de quoi remplir le reste. Le travail en a toujours une. */
+function shortList(house: HomeItem[], open: Task[], work: WorkItem[]) {
   const todos: Todo[] = [
     ...house.map((item) => ({ late: item.due_on! < today(), house: item })),
-    ...open.map((task) => ({ late: isOverdue(task), task })),
+    ...[
+      ...open.map((task) => ({ day: task.due_on, late: isOverdue(task), task })),
+      ...work.map((item) => ({ day: item.due_on, late: !!item.due_on && item.due_on < today(), work: item })),
+    ].sort((a, b) => (a.day ?? '9999').localeCompare(b.day ?? '9999')),
   ]
   const rest = todos.filter((t) => !t.late)
   const late = todos.filter((t) => t.late).slice(0, Math.max(2, 4 - rest.length))
-  return [...late, ...rest.slice(0, 4 - late.length)]
+  const list = [...late, ...rest.slice(0, 4 - late.length)]
+  if (work.length && !list.some((t) => 'work' in t)) list.splice(3, 1, todos.find((t) => 'work' in t)!)
+  return list
 }
 
 /** Téléphone : l'essentiel sans défiler, puis « Tout voir ». */
 export function PhoneHome() {
-  const { tasks, homeItems, loaded, items, meals, recipes, online } = useHome()
+  const { tasks, homeItems, workItems, loaded, items, meals, recipes, online } = useHome()
   const [openId, setOpenId] = useState<string | null>(null)
   const reserved = useReserved('taches', loaded, 200)
   const { page, below } = useFit()
   const house = dueHouse(homeItems)
   const open = openTasks(tasks)
   const count = house.length + open.length
+  const work = homeWork(workItems, new Date().toTimeString().slice(0, 5))
   const left = toBuy(items)
   const meal = meals.find((m) => m.day === today())
   const tonight = mealName(meal, recipes)
@@ -122,11 +135,11 @@ export function PhoneHome() {
         </header>
         {!loaded
           ? <p className="empty">{online ? 'Chargement…' : 'Les tâches reviendront avec le réseau.'}</p>
-          : count
+          : count + work.length
             ? (
               <ul className="rows">
-                {shortList(house, open).map((t) => ('house' in t
-                  ? <HouseTaskRow key={t.house.id} item={t.house} />
+                {shortList(house, open, work).map((t) => ('house' in t ? <HouseTaskRow key={t.house.id} item={t.house} />
+                  : 'work' in t ? <WorkTodoRow key={t.work.id} item={t.work} total={t.work === work[0] ? work.length : 1} />
                   : <TaskRow key={t.task.id} task={t.task} onOpen={(task) => setOpenId(task.id)} />))}
               </ul>
             )
@@ -135,12 +148,14 @@ export function PhoneHome() {
       <div className="below" ref={below}>
         <ReminderCard />
         <div className="tiles">
-          <a className="tile peach" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
+          <a className="tile" href={recipe ? `#/recette/${recipe.id}` : '#/repas'}>
+            <Icon name="meal" size={20} />
             <span>Ce soir</span>
             <strong>{loaded ? tonight || 'À choisir' : '…'}</strong>
             <span className="clip">{recipe ? 'Voir la recette' : 'Voir la semaine'}</span>
           </a>
           <a className="tile" href="#/courses">
+            <Icon name="basket" size={20} />
             <span>Courses</span>
             <strong>{left.length ? `${left.length} ${left.length > 1 ? 'articles' : 'article'}` : 'Liste vide'}</strong>
             <span className="clip">{left.map((i) => i.label).join(', ') || 'Ajouter un article'}</span>

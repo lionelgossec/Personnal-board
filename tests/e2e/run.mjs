@@ -1046,6 +1046,8 @@ try {
     // Sur l'accueil, une seule ligne ; rien chez les autres, ni dans l'agenda commun.
     await phone.go('')
     await page.locator('.today li', { hasText: 'Point du soir' }).getByText('Travail').waitFor()
+    // La première ligne dit combien il y en a au travail, même si les autres ne tiennent pas.
+    await page.locator('.todo li.work').first().getByText(/· \d au travail/).waitFor()
     await phone.shot('45-accueil-travail')
     await page.locator('.today a.row').click()
     await page.getByRole('heading', { name: 'Travail', level: 1 }).waitFor()
@@ -1065,6 +1067,26 @@ try {
     assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /Point du soir|Rapport trimestriel/)
     await db.pool.query(`delete from work_items where title <> 'Point du soir'`)
     await phone.wake()
+
+    // Une tâche du jour, même parmi celles du foyer : elle se voit, s'ouvre et se coche sur place.
+    await phone.go('')
+    await db.pool.query(`insert into work_items (member_id, kind, title, due_on) select id, 'task', 'Relire le contrat', $1 from members where role = 'owner'`, [day(0)])
+    await phone.wake()
+    const relire = page.locator('.todo li.work', { hasText: 'Relire le contrat' })
+    await relire.getByText('Travail', { exact: true }).waitFor()
+    await phone.shot('46-accueil-tache-travail')
+    await relire.locator('.row').click()
+    assert.equal(await sheet.getByLabel('Nom').inputValue(), 'Relire le contrat')
+    await phone.cancel()
+    for (const other of [second, tablet]) {
+      await other.go('')
+      await other.wake()
+      await other.page.waitForTimeout(400)
+      assert.equal(await other.page.getByText('Relire le contrat').count(), 0)
+    }
+    await phone.tick('Relire le contrat').click()
+    await page.locator('.toast', { hasText: 'Fait' }).waitFor()
+    await relire.waitFor({ state: 'detached' })
   })
 
   await step('barre du bas : cinq onglets visibles, Maison en faisant glisser', async () => {
@@ -1093,7 +1115,7 @@ try {
     // Par la tuile de l'accueil aussi, l'onglet ouvert se voit.
     await bar.evaluate((el) => { el.scrollLeft = 0 })
     await phone.go('')
-    await page.locator('.tile.sage').click()
+    await page.locator('.tile[href="#/maison"]').click()
     await page.getByRole('heading', { name: 'Maison', level: 1 }).waitFor()
     assert.ok((await visible()).includes('Maison'))
     await phone.go('')
@@ -1383,6 +1405,7 @@ try {
     for (let i = 0; i < 4; i++) {
       await db.pool.query('insert into public.tasks (household_id, title, due_on) values ($1, $2, $3)', [household_id, `${seed} : une tâche au titre assez long pour passer à la ligne ${i}`, day(0)])
     }
+    await db.pool.query(`insert into work_items (member_id, kind, title, due_on) select id, 'task', $1, $2 from members where role = 'owner'`, [`${seed} travail`, day(0)])
     const before = page.viewportSize()
     await phone.go('')
     await page.reload()
@@ -1402,12 +1425,14 @@ try {
       console.log(' ', width, height, JSON.stringify(seen))
       assert.ok(seen.scroll <= 0 && seen.gap >= 9, 'l’accueil défile')
       assert.ok(seen.events >= 1 && seen.tasks >= 1)
+      assert.ok(await page.locator('.todo li', { hasText: `${seed} travail` }).isVisible(), 'la tâche du travail est masquée')
     }
     // Les rendez-vous finis partent en premier.
     assert.equal(await page.locator('.today li', { hasText: `${seed} 0` }).isVisible(), false)
     assert.equal(await page.locator('.today li', { hasText: `${seed} 2` }).isVisible(), true)
     await db.pool.query('delete from public.events where title like $1', [`${seed}%`])
     await db.pool.query('delete from public.tasks where title like $1', [`${seed}%`])
+    await db.pool.query('delete from work_items where title like $1', [`${seed}%`])
     await page.reload()
     await page.locator('.row', { hasText: seed }).first().waitFor({ state: 'detached' })
     await page.setViewportSize(before)

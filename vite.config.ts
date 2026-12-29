@@ -21,8 +21,8 @@ export default defineConfig({
         start_url: './',
         scope: './',
         display: 'standalone',
-        background_color: '#FBF6EA',
-        theme_color: '#FBF6EA',
+        background_color: '#FAFBFC',
+        theme_color: '#FAFBFC',
         // Appui long sur l'icône ; chacun peut être glissé sur l'écran d'accueil et devenir une icône.
         shortcuts: [
           { name: 'Ajouter', url: './#/ajouter', icons: [{ src: 'raccourci-ajouter.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] },
