@@ -68,6 +68,16 @@ export function sortWork(items: WorkItem[], today = localDay(), now = '00:00') {
 export const nextToday = (items: WorkItem[], now: string, today = localDay()) =>
   items.filter((i) => !i.done_at && i.kind !== 'task' && !isDeadline(i) && i.due_on === today && i.start_time && span(i)[1] >= toMinutes(now)).sort(byMoment)
 
+/**
+ * Le « À faire » du travail sur l'accueil : toutes les tâches, les rappels passés, ce qui est à rendre ou à répondre sous 3 jours.
+ * Les rappels à venir aujourd'hui sont déjà dans la ligne « Travail » de la journée.
+ */
+export function homeWork(items: WorkItem[], now: string, today = localDay()) {
+  const coming = nextToday(items, now, today)
+  return sortWork(items, today).todo.filter((i) => !coming.includes(i) &&
+    (i.kind === 'task' || i.due_on! <= (isDeadline(i) ? addDays(today, 3) : today)))
+}
+
 export function countdown(day: string, today = localDay()) {
   const gap = Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000)
   return gap < -1 ? `Retard ${-gap} j` : gap < 2 ? dayLabel(day, today) : `${gap} jours`
