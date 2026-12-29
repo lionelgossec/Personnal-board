@@ -15,7 +15,8 @@ export function WeatherTile() {
   const { received, failed } = useWeather(place)
   const now = received?.forecast.current
   return (
-    <a className="tile sky" href="#/meteo">
+    <a className="tile" href="#/meteo">
+      <Icon name={now ? sky(now.weather_code, !!now.is_day) : 'partly'} size={20} />
       <span>Météo{place && `, ${place.name}`}</span>
       <strong>{!place ? 'Choisir un lieu' : now ? `${degrees(now.temperature_2m)}, ${skyName(now.weather_code, !!now.is_day).toLowerCase()}` : failed ? 'Indisponible' : '…'}</strong>
       {received && <span className="plain">{failed ? `Reçue à ${clock(received.at)}` : rainNews(received.forecast)}</span>}

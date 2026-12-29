@@ -3,6 +3,7 @@ import { byDue, categories, dueHouse, isFinished } from '../lib/house'
 import { useHome } from '../lib/store'
 import type { HomeCategory } from '../lib/types'
 import { Dock } from '../ui/Dock'
+import { Icon } from '../ui/Icon'
 import { HouseForm, HouseRow, HouseSheet } from '../ui/House'
 
 export function houseOver(due: number) {
@@ -47,7 +48,8 @@ export function HouseTile() {
   const due = dueHouse(homeItems)
   const next = homeItems.filter((i) => i.due_on).sort(byDue)[0]
   return (
-    <a className="tile sage" href="#/maison">
+    <a className="tile" href="#/maison">
+      <Icon name="wrench" size={20} />
       <span>Maison</span>
       <strong>{!loaded ? '…' : due.length ? `${due.length} à faire` : 'Rien d’urgent'}</strong>
       <span className="clip">{next?.title ?? 'Entretien, jardin…'}</span>

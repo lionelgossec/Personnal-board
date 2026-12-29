@@ -22,9 +22,9 @@ export function Menu({ tabs, current }: { tabs: Tab[]; current: string }) {
     const tab = bar.current!.querySelector('[aria-current]')
     if (!tab) return
     const seen = bar.current!.getBoundingClientRect()
-    const { left, right } = tab.getBoundingClientRect()
-    if (left < seen.left) bar.current!.scrollLeft -= seen.left - left
-    else if (right > seen.right) bar.current!.scrollLeft += right - seen.right
+    const { left, right, width } = tab.getBoundingClientRect()
+    // Au bord, la flèche le couvrirait : il passe au milieu.
+    if (left < seen.left + width / 2 || right > seen.right - width / 2) bar.current!.scrollLeft += (left + right - seen.left - seen.right) / 2
   }, [current])
   return (
     <nav aria-label="Menu principal">

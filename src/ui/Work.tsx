@@ -43,8 +43,8 @@ export function WorkRow({ item, home, total = 1, onOpen, children }: { item: Wor
           {item.title}
           <span className={isLate(item) && !lasts ? 'due late' : 'due'}>{workInfo(item, workItems)}{total > 1 && ` · ${total} au travail`}</span>
         </span>
-        {home ? <span className="who focus">Travail</span> : deadline && <span className={soon ? 'who document' : 'who task'}>{countdown(item.due_on!)}</span>}
-        {item.done_at && <span className={`who ${item.kind}`}>{workName[item.kind]}</span>}
+        {home ? <span className="who work">Travail</span> : deadline && <span className={soon ? 'who soon' : 'who'}>{countdown(item.due_on!)}</span>}
+        {item.done_at && <span className="who">{workName[item.kind]}</span>}
       </button>
       {children}
     </li>
@@ -72,7 +72,7 @@ export function WorkHomeRow({ items: [next, ...rest] }: { items: WorkItem[] }) {
           {next.title}
           {rest.length > 0 && <span className="due">Puis {rest.length} {rest.length > 1 ? 'autres' : 'autre'} au travail</span>}
         </span>
-        <span className="who focus">Travail</span>
+        <span className="who work">Travail</span>
       </a>
     </li>
   )

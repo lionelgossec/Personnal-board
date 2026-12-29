@@ -1115,7 +1115,7 @@ try {
     // Par la tuile de l'accueil aussi, l'onglet ouvert se voit.
     await bar.evaluate((el) => { el.scrollLeft = 0 })
     await phone.go('')
-    await page.locator('.tile.sage').click()
+    await page.locator('.tile[href="#/maison"]').click()
     await page.getByRole('heading', { name: 'Maison', level: 1 }).waitFor()
     assert.ok((await visible()).includes('Maison'))
     await phone.go('')
