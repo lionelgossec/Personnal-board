@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { eventHour, longDay, weekday } from '../lib/calendar'
+import { reminderText } from '../lib/reminders'
 import { useHome, type EventPatch, type NewEvent } from '../lib/store'
 import { assign, peopleOf, selfId, shortTime } from '../lib/tasks'
 import type { Event, Reminder } from '../lib/types'
 import { changes, previous } from '../lib/undo'
 import { Line } from './Field'
 import { PersonPicker } from './PersonPicker'
-import { ReminderHint } from './Reminders'
+import { ReminderHint, ReminderPicker } from './Reminders'
 import { Sheet } from './Sheet'
 import { Who } from './Who'
 
@@ -29,8 +30,6 @@ export function EventRow({ event, past, onEdit }: { event: Event; /** Déjà fin
     </li>
   )
 }
-
-const reminders: [Reminder, string][] = [['none', 'Aucun'], ['hour', '1 h avant'], ['eve', 'La veille']]
 
 export type EventDraft = NewEvent & { id?: string; /** Le jour touché, pour un rendez-vous répété. */ day?: string }
 
@@ -116,19 +115,9 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
           </div>
         </fieldset>
         {weekly && <label>Dernier jour (facultatif)<input type="date" min={form.starts_on} value={form.repeat_until} onChange={(e) => set({ repeat_until: e.target.value })} /></label>}
-        <fieldset>
-          <legend>Rappel sur le téléphone</legend>
-          <div className="chips">
-            {reminders.map(([value, name]) => (
-              <button type="button" key={value} aria-pressed={form.reminder === value} onClick={() => set({ reminder: value })}>
-                {value === 'hour' && !form.start_time ? 'Le jour même' : name}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        {form.reminder !== 'none' && (
-          <ReminderHint>{form.reminder === 'eve' ? 'Rappel la veille à 18 h.' : form.start_time ? 'Rappel une heure avant.' : 'Rappel à 8 h ce jour-là.'}</ReminderHint>
-        )}
+        <ReminderPicker legend="Rappel sur le téléphone" value={form.reminder} onChange={(reminder) => set({ reminder })}
+          options={[['none', 'Aucun'], ['hour', form.start_time ? '1 h avant' : 'Le jour même'], ['eve', 'La veille']]} />
+        {form.reminder !== 'none' && <ReminderHint>{reminderText(form.reminder, !!form.start_time)}</ReminderHint>}
         <button className="primary big">Enregistrer</button>
         {event.id && event.repeat === 'weekly' && event.day && (
           <button type="button" className="soft" onClick={() => remove({ skipped_on: [...event.skipped_on ?? [], event.day!] }, 'Retiré ce jour-là seulement')}>

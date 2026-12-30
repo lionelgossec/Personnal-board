@@ -1,4 +1,5 @@
 import { addDays, eventsOn, longDay } from './calendar'
+import { reminderText } from './reminders'
 import { dayLabel, lateSince, localDay, shortTime } from './tasks'
 import type { Event, Holiday, WorkItem, WorkKind } from './types'
 
@@ -9,7 +10,7 @@ export const workKinds: [WorkKind, string][] = [
 ]
 export const workName = Object.fromEntries(workKinds) as Record<WorkKind, string>
 
-export const alerts: [WorkItem['alert'], string][] = [['none', 'Aucune'], ['quarter', '15 min avant'], ['hour', '1 h avant'], ['eve', 'La veille']]
+export const alerts: [string, string][] = [['none', 'Aucune'], ['quarter', '15 min avant'], ['hour', '1 h avant'], ['eve', 'La veille']]
 export const alertDays: [number, string][] = [[7, '1 semaine avant'], [3, '3 jours avant'], [1, 'La veille'], [0, 'Le matin même']]
 /** De quart d'heure en quart d'heure, jusqu'à 2 h. */
 export const durations = [15, 30, 45, 60, 75, 90, 105, 120]
@@ -116,10 +117,8 @@ export function alertText(f: Pick<WorkItem, 'kind' | 'due_on' | 'start_time' | '
     const days = [...f.alert_days].sort((a, b) => b - a).map((n) => addDays(f.due_on!, -n)).filter((d) => `${d} 08:00` > passed)
     return days.length ? `Rappel à 8 h : ${days.map(inText).join(', ')}.` : ''
   }
-  if (f.kind === 'meeting' && f.alert === 'none') return ''
-  if (f.kind === 'meeting' && f.alert === 'eve') return 'Rappel la veille à 18 h.'
+  if (f.kind === 'meeting') return reminderText(f.alert, !!f.start_time)
   if (f.kind === 'task' || !f.start_time) return 'Rappel à 8 h ce jour-là.'
-  if (f.kind === 'meeting') return f.alert === 'hour' ? 'Rappel une heure avant.' : 'Rappel 15 minutes avant.'
   return f.kind === 'focus' ? 'Rappel au moment de commencer.' : 'Rappel à cette heure-là.'
 }
 

@@ -8,7 +8,7 @@ import { alertDays, alerts, alertText, countdown, duration, durations, isDeadlin
 import { Line } from './Field'
 import { Choice } from './House'
 import { Icon } from './Icon'
-import { ReminderHint } from './Reminders'
+import { ReminderHint, ReminderPicker } from './Reminders'
 import { Sheet } from './Sheet'
 
 /** Le titre d'une tuile, avec son « + ». */
@@ -147,7 +147,7 @@ export function WorkForm({ item, start, onClose, onSave, onFocus }: {
             {!form.start_time && <p className="hint">Sans heure de début, il compte pour toute la journée.</p>}
             <label>Lieu ou lien (facultatif)<Line value={form.place} maxLength={300} autoComplete="off" placeholder="Salle, adresse ou lien de visio" onValue={(place) => set({ place })} /></label>
             {/^https?:\/\/\S+$/.test(form.place.trim()) && <a className="link" href={form.place.trim()} target="_blank" rel="noreferrer">Ouvrir le lien</a>}
-            <Choice legend="Alerte" options={alerts} value={form.alert} onChange={(alert) => set({ alert })} />
+            <ReminderPicker legend="Alerte" options={alerts} value={form.alert} onChange={(alert) => set({ alert })} />
           </>
         ) : (timed || kind === 'document') && (
           <label>{kind === 'focus' ? 'Début' : timed ? 'Heure' : 'Heure (facultatif)'}

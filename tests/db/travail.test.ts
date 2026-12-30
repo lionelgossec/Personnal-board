@@ -99,6 +99,19 @@ test('alertes : chaque moment une seule fois, à la seule personne concernée', 
   await plan({ kind: 'reminder', title: 'rappel' }, 0, '-2 minutes')
   await plan({ kind: 'focus', title: 'concentration' }, 0, '-2 minutes')
   expect((await claimed()).map((r) => r.title).sort()).toEqual(['concentration', 'quart d’heure', 'rappel', 'une heure'])
+  // Une heure puis 15 minutes avant : chacune une fois, sans que la première reparte après la seconde.
+  await db.pool.query('delete from work_items')
+  const twice = await plan({ kind: 'meeting', title: 'double', alert: 'quarter+hour' }, 0, '58 minutes')
+  expect((await claimed()).map((r) => r.title)).toEqual(['double'])
+  expect(await claimed()).toEqual([])
+  await db.pool.query(`update work_items set start_time = (${local} + interval '14 minutes')::time,
+    reminded_for = (due_on + (${local} + interval '14 minutes')::time - interval '1 hour') at time zone (select timezone from households where id = (select household_id from members where id = member_id)) where id = $1`, [twice])
+  expect((await claimed()).map((r) => r.title)).toEqual(['double'])
+  expect(await claimed()).toEqual([])
+  // Envoi raté : seule la plus récente repart.
+  await db.as(null, 'select release_work_reminders($1)', [[twice]], 'service_role')
+  expect((await claimed()).map((r) => r.title)).toEqual(['double'])
+  expect(await claimed()).toEqual([])
   // Saisi après l'heure de l'alerte : rien ne part.
   const late = await plan({ kind: 'reminder', title: 'trop tard' }, 0, '-2 minutes')
   await db.as(owner, `update work_items set alert_days = '{0}' where id = $1`, [late])
