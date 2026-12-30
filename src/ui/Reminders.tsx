@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { remember, remembered } from '../lib/device'
 import { enablePush, pushState, type PushState } from '../lib/push'
+import { chosen, toggleReminder } from '../lib/reminders'
 import { useHome } from '../lib/store'
 
 function usePush() {
@@ -23,6 +24,23 @@ const reasons: Partial<Record<PushState, string>> = {
   blocked: 'Les notifications sont bloquées sur cet appareil. Autorise « Mon Assistant » dans ses réglages pour recevoir ce rappel.',
   'install-first': 'Pour recevoir ce rappel, installe d’abord l’application : bouton Partager, puis « Sur l’écran d’accueil ».',
   unsupported: 'Cet appareil ne peut pas recevoir de rappel.',
+}
+
+/** Un ou plusieurs rappels, ou aucun. */
+export function ReminderPicker<T extends string>({ legend, options, value, onChange }: {
+  legend: string; options: [string, string][]; value: T; onChange: (value: T) => void
+}) {
+  return (
+    <fieldset>
+      <legend>{legend} <span className="meta">Un ou plusieurs</span></legend>
+      <div className="chips">
+        {options.map(([option, name]) => (
+          <button type="button" key={option} aria-pressed={chosen(value).includes(option)}
+            onClick={() => onChange(toggleReminder(value, option, options.map(([o]) => o)))}>{name}</button>
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
 /** Dans un formulaire : quand le rappel arrivera, et s'il peut arriver ici. */

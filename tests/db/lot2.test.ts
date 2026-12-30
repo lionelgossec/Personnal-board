@@ -112,11 +112,38 @@ describe('rappels de rendez-vous', () => {
       // Même calcul que la base, vérifié à une date fixe grâce à une copie de l'expression.
       const sql = (await db.pool.query(`select prosrc from pg_proc where proname = 'due_event_reminders'`)).rows[0].prosrc
       const expression = sql.match(/select \((case[\s\S]*?end)\) at time zone/)[1]
-      return (await db.pool.query(`select (${expression})::text as t from events e cross join lateral (select e.starts_on as day) o where id = $1`, [id])).rows[0].t
+      return (await db.pool.query(`select (${expression})::text as t from events e cross join lateral (select e.starts_on as day) o cross join lateral (select e.reminder as choice) c where id = $1`, [id])).rows[0].t
     }
     expect(await at({ reminder: 'eve', start_time: '09:00' })).toBe('2099-01-04 18:00:00')
     expect(await at({ reminder: 'hour' })).toBe('2099-01-05 08:00:00')
     expect(await at({ reminder: 'hour', start_time: '00:30' })).toBe('2099-01-04 23:30:00')
+  })
+
+  test('deux rappels : une heure avant part même si celui de la veille est déjà parti', async () => {
+    await db.pool.query('delete from events')
+    await expect(addEvent(owner, { reminder: 'eve+hour' })).rejects.toThrow(/check/)
+    const { id } = await addEvent(owner, { title: 'Double', reminder: 'hour+eve', assignee_id: await memberId(owner) })
+    await place(id, '1 hour')
+    await db.pool.query(`update events set reminded_for = (starts_on - 1 + time '18:00') at time zone 'Europe/Paris' where id = $1`, [id])
+    expect((await claim()).map((r) => r.title)).toEqual(['Double'])
+    expect(await claim()).toEqual([])
+    const saved = await backup()
+    await db.as(owner, `update events set reminder = 'none' where id = $1`, [id])
+    await db.as(owner, 'select restore_backup($1)', [saved])
+    expect((await db.pool.query('select reminder from events where id = $1', [id])).rows).toEqual([{ reminder: 'hour+eve' }])
+  })
+
+  // À 18 h dans un fuseau choisi pour l'essai : la fenêtre est de 50 minutes, donc rien à vérifier en fin d'heure.
+  test.skipIf(new Date().getUTCMinutes() > 48)('deux rappels : celui de la veille part à 18 h', async () => {
+    await db.pool.query('delete from events')
+    const shift = ((18 - new Date().getUTCHours() + 36) % 24) - 12
+    await db.pool.query('update households set timezone = $1', [`Etc/GMT${shift > 0 ? '-' : '+'}${Math.abs(shift)}`])
+    const { id } = await addEvent(owner, { title: 'Double', reminder: 'hour+eve', start_time: '09:00', assignee_id: await memberId(owner) })
+    await db.pool.query(`update events e set due_set_at = now() - interval '2 days', starts_on = (now() at time zone h.timezone)::date + 1
+      from households h where h.id = e.household_id and e.id = $1`, [id])
+    expect((await claim()).map((r) => [r.title, r.is_today])).toEqual([['Double', false]])
+    expect(await claim()).toEqual([])
+    await db.pool.query(`update households set timezone = 'Europe/Paris'`)
   })
 })
 

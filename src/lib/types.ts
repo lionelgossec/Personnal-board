@@ -37,7 +37,9 @@ export type Task = {
   deleted_at: string | null
 }
 
-export type Reminder = 'none' | 'hour' | 'eve'
+/** Plusieurs rappels se notent avec « + », toujours dans cet ordre. */
+export type Reminder = 'none' | 'hour' | 'eve' | 'hour+eve'
+export type Alert = Reminder | 'quarter' | 'quarter+hour' | 'quarter+eve' | 'quarter+hour+eve'
 
 export type Event = {
   id: string
@@ -114,7 +116,7 @@ export type WorkItem = {
   /** Rendez-vous seulement, comme le lieu et l'alerte. */
   end_time: string | null
   place: string
-  alert: 'none' | 'quarter' | 'hour' | 'eve'
+  alert: Alert
   /** Concentration seulement : durée, et document préparé. */
   minutes: number
   target_id: string | null
