@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { eventHour, longDay, weekday } from '../lib/calendar'
 import { useHome, type EventPatch, type NewEvent } from '../lib/store'
-import { selfId, shortTime } from '../lib/tasks'
+import { assign, peopleOf, selfId, shortTime } from '../lib/tasks'
 import type { Event, Reminder } from '../lib/types'
-import { previous } from '../lib/undo'
+import { changes, previous } from '../lib/undo'
 import { Line } from './Field'
 import { PersonPicker } from './PersonPicker'
 import { ReminderHint } from './Reminders'
@@ -24,7 +24,7 @@ export function EventRow({ event, past, onEdit }: { event: Event; /** Déjà fin
             </span>
           )}
         </span>
-        <Who id={event.assignee_id} members={members} />
+        <Who item={event} members={members} />
       </button>
     </li>
   )
@@ -38,7 +38,7 @@ export type EventDraft = NewEvent & { id?: string; /** Le jour touché, pour un 
 export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onClose: () => void; onSave?: (event: NewEvent) => void }) {
   const { me, addEvent, patchEvent, say, holidays } = useHome()
   const [form, setForm] = useState({
-    title: event.title, assignee_id: event.assignee_id === undefined ? selfId(me) : event.assignee_id, starts_on: event.starts_on,
+    title: event.title, ...assign(event.assignee_id === undefined ? [selfId(me)] : peopleOf(event)), starts_on: event.starts_on,
     start_time: event.start_time ? shortTime(event.start_time) : '',
     end_time: event.end_time ? shortTime(event.end_time) : '',
     reminder: event.reminder ?? ('hour' as Reminder),
@@ -80,9 +80,7 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
         start_time: event.start_time && shortTime(event.start_time),
         end_time: event.end_time && shortTime(event.end_time),
       }
-      const patch = Object.fromEntries(
-        Object.entries(next).filter(([key, value]) => value !== before[key as keyof EventPatch]),
-      )
+      const patch = changes<EventPatch>(next, before)
       const id = event.id
       if (Object.keys(patch).length && await patchEvent(id, patch)) {
         say({ text: 'Rendez-vous modifié', action: { label: 'Annuler', run: () => void patchEvent(id, previous(event as EventPatch, patch)) } })
@@ -94,7 +92,7 @@ export function EventSheet({ event, onClose, onSave }: { event: EventDraft; onCl
     <Sheet title={event.id ? 'Modifier le rendez-vous' : onSave ? 'Corriger le rendez-vous' : 'Nouveau rendez-vous'} onClose={onClose} typing={!event.id && !onSave}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label>Rendez-vous<Line value={form.title} maxLength={120} required placeholder="Par exemple Coiffeur" autoComplete="off" onValue={(title) => set({ title })} /></label>
-        <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
+        <PersonPicker value={peopleOf(form)} onChange={(ids) => set(assign(ids))} />
         <label>{weekly ? 'À partir du' : 'Date'}<input type="date" required value={form.starts_on} onChange={(e) => set({ starts_on: e.target.value })} /></label>
         <div className="pair even">
           <label>Début<input type="time" value={form.start_time} onChange={(e) => set({ start_time: e.target.value })} /></label>

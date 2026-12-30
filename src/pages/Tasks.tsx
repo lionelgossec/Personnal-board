@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { dueHouse } from '../lib/house'
 import { remember, remembered } from '../lib/device'
 import { useHome } from '../lib/store'
-import { doneTasks, localDay, openTasks, selfId } from '../lib/tasks'
+import { assign, doneTasks, isFor, localDay, openTasks, peopleOf, selfId } from '../lib/tasks'
 import { homeWork } from '../lib/work'
 import { addDays } from '../lib/calendar'
 import { AddForm } from '../ui/AddForm'
 import { HouseTaskRow } from '../ui/House'
 import { Icon } from '../ui/Icon'
+import { PersonChips } from '../ui/PersonPicker'
 import { TaskRow, TaskSheet } from '../ui/Tasks'
 import { WorkTodoRow } from '../ui/Work'
 
@@ -26,8 +27,8 @@ export function TaskLists({ compact }: { compact?: boolean }) {
   const [toHouse, setToHouse] = useState(false)
   /** La tâche qu'on vient d'ajouter, à compléter d'un appui. */
   const [freshId, setFreshId] = useState<string | null>(null)
-  const shown = tasks.filter((t) => filter === undefined || t.assignee_id === filter)
-  const house = dueHouse(homeItems).filter((i) => filter === undefined || i.assignee_id === filter)
+  const shown = tasks.filter((t) => isFor(t, filter))
+  const house = dueHouse(homeItems).filter((i) => isFor(i, filter))
   const open = openTasks(shown)
   // Le travail ne se montre que sur l'accueil, à son propriétaire.
   const work = compact ? homeWork(workItems, new Date().toTimeString().slice(0, 5)) : []
@@ -35,8 +36,7 @@ export function TaskLists({ compact }: { compact?: boolean }) {
   const people = members.filter((m) => m.role !== 'kiosk')
   const toOpen = tasks.find((t) => t.id === openId)
   const fresh = tasks.find((t) => t.id === freshId && !t.done_at)
-  const whom: [string | null, string][] = [...people.map((m): [string, string] => [m.id, m.display_name]), [null, 'Nous deux']]
-  const filters: [string | null | undefined, string][] = [[undefined, 'Toutes'], ...whom]
+  const filters: [string | null | undefined, string][] = [[undefined, 'Toutes'], ...people.map((m): [string, string] => [m.id, m.display_name]), [null, 'Nous deux']]
 
   async function add(title: string) {
     const id = await addTask({ title, assignee_id: filter === undefined ? selfId(me) : filter })
@@ -64,10 +64,7 @@ export function TaskLists({ compact }: { compact?: boolean }) {
                   onClick={() => patchTask(fresh.id, { due_on: fresh.due_on === due_on ? null : due_on })}>{name}</button>
               ))}
               <button type="button" onClick={() => { setToHouse(true); setOpenId(fresh.id); setFreshId(null) }}>Maison…</button>
-              {whom.map(([id, name]) => (
-                <button type="button" key={name + id} aria-pressed={fresh.assignee_id === id} disabled={!online}
-                  onClick={() => patchTask(fresh.id, { assignee_id: id })}>{name}</button>
-              ))}
+              <PersonChips value={peopleOf(fresh)} disabled={!online} onChange={(ids) => patchTask(fresh.id, assign(ids))} />
               <button type="button" onClick={() => { setOpenId(fresh.id); setFreshId(null) }}>Plus…</button>
             </div>
           </div>

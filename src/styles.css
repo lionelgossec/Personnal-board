@@ -229,13 +229,16 @@ section.card .rows { padding: 0; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.who:is(.person, .work)::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--who); }
+:is(.person, .who.work)::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--who); }
 .p0 { --who: var(--p0); }
 .p1 { --who: var(--p1); }
 .p2 { --who: var(--p2); }
 .p3 { --who: var(--p3); }
 .p4 { --who: var(--p4); }
 .who.work { --who: var(--work); }
+/* Plusieurs personnes : un prénom par ligne, entier. */
+.who.several { display: grid; }
+.who.several .person { overflow: hidden; text-overflow: ellipsis; }
 .who.soon { color: var(--alert); font-weight: 600; }
 .plain li { display: flex; align-items: center; gap: 8px; min-height: 52px; }
 .tile {

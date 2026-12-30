@@ -25,6 +25,8 @@ export type Task = {
   notes: string
   /** null = « Nous deux » */
   assignee_id: string | null
+  /** Les personnes suivantes, s'il y en a plusieurs. */
+  also_ids: string[]
   priority: 'normal' | 'high'
   due_on: string | null
   due_time: string | null
@@ -42,6 +44,8 @@ export type Event = {
   title: string
   /** null = « Nous deux » */
   assignee_id: string | null
+  /** Les personnes suivantes, s'il y en a plusieurs. */
+  also_ids: string[]
   starts_on: string
   /** null = toute la journée */
   start_time: string | null
@@ -81,6 +85,8 @@ export type HomeItem = {
   notes: string
   /** null = « Nous deux » */
   assignee_id: string | null
+  /** Les personnes suivantes, s'il y en a plusieurs. */
+  also_ids: string[]
   due_on: string | null
   /** null = une seule fois */
   every_months: 1 | 3 | 6 | 12 | null

@@ -4,7 +4,7 @@ import type { HomeItem } from './types'
 import { daysOf, hoursOf, rainNews, sky, skyName, type Forecast } from './weather'
 
 const item = (fields: Partial<HomeItem>): HomeItem => ({
-  id: '1', category: 'upkeep', title: 'Filtre', notes: '', assignee_id: null, due_on: null, every_months: null,
+  id: '1', category: 'upkeep', title: 'Filtre', notes: '', assignee_id: null, also_ids: [], due_on: null, every_months: null,
   progress: 'idea', warranty_until: null, created_at: '', deleted_at: null, ...fields,
 })
 
