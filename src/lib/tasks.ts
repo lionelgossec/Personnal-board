@@ -77,9 +77,27 @@ export const openTasks = (tasks: Task[]) => tasks.filter((t) => !t.done_at).sort
 export const doneTasks = (tasks: Task[]) =>
   tasks.filter((t) => t.done_at).sort((a, b) => (a.done_at! > b.done_at! ? -1 : 1))
 
-export function assigneeName(task: Pick<Task, 'assignee_id'>, members: Member[]) {
-  return members.find((m) => m.id === task.assignee_id)?.display_name ?? 'Nous deux'
+type Assigned = { assignee_id?: string | null; also_ids?: string[] }
+
+/** Les personnes concernées ; aucune = « Nous deux ». Des données gardées sur l'appareil peuvent dater d'avant `also_ids`. */
+export const peopleOf = ({ assignee_id, also_ids }: Assigned) => (assignee_id ? [assignee_id, ...also_ids ?? []] : [])
+
+export const assign = ([first = null, ...also_ids]: (string | null)[]) => ({ assignee_id: first, also_ids: also_ids as string[] })
+
+/** Un appui ajoute ou retire une personne. « Nous deux » (null) remplace tout, et revient quand il ne reste personne. */
+export function togglePerson(ids: string[], id: string | null, members: Member[]) {
+  if (id === null) return []
+  return members.map((m) => m.id).filter((m) => (m === id ? !ids.includes(m) : ids.includes(m)))
 }
+
+export const namesOf = (task: Assigned, members: Member[]) =>
+  peopleOf(task).flatMap((id) => members.find((m) => m.id === id)?.display_name ?? [])
+
+export const assigneeName = (task: Assigned, members: Member[]) => namesOf(task, members).join(', ') || 'Nous deux'
+
+/** Filtre : une personne voit aussi ce qu'elle partage ; null = « Nous deux », undefined = tout. */
+export const isFor = (task: Assigned, filter: string | null | undefined) =>
+  filter === undefined || (filter === null ? !task.assignee_id : peopleOf(task).includes(filter))
 
 /** À qui revient ce qu'on ajoute sans rien préciser : à soi. L'accès Foyer n'est personne, donc « Nous deux ». */
 export const selfId = (me: Member) => (me.role === 'kiosk' ? null : me.id)

@@ -1,7 +1,7 @@
 import { longDay } from './calendar'
 import { itemKey } from './meals'
 import type { NewEvent, NewItem, TaskPatch } from './store'
-import { dayLabel, selfId } from './tasks'
+import { dayLabel, namesOf, selfId } from './tasks'
 import type { Member, WorkItem } from './types'
 import { alertDays, blankWork, duration, isDeadline, workName, type WorkFields } from './work'
 
@@ -59,8 +59,7 @@ export const toWork = (heard: HeardWork[]): Proposal[] =>
   heard.map(({ date, time, ...rest }) => ({ kind: 'work', work: { ...blankWork, ...rest, due_on: date, start_time: time } }))
 
 export function describe(proposal: Proposal, members: Member[]) {
-  const forWhom = (id: string | null | undefined) =>
-    `pour ${members.find((m) => m.id === id)?.display_name ?? 'vous deux'}`
+  const forWhom = (item: NewEvent | TaskPatch) => `pour ${namesOf(item, members).join(', ') || 'vous deux'}`
   if (proposal.kind === 'work') {
     const { work } = proposal
     const alerts = alertDays.filter(([n]) => work.alert_days.includes(n)).map(([, name]) => name.toLowerCase())
@@ -85,9 +84,9 @@ export function describe(proposal: Proposal, members: Member[]) {
   if (proposal.kind === 'event') {
     const { event } = proposal
     const hours = event.start_time ? ` à ${event.start_time}${event.end_time ? `, jusqu’à ${event.end_time}` : ''}` : ', toute la journée'
-    return { kind: 'Rendez-vous', title: event.title, info: `${longDay(event.starts_on)}${hours}, ${forWhom(event.assignee_id)}` }
+    return { kind: 'Rendez-vous', title: event.title, info: `${longDay(event.starts_on)}${hours}, ${forWhom(event)}` }
   }
   const { task } = proposal
   const due = task.due_on ? `${dayLabel(task.due_on)}${task.due_time ? ` à ${task.due_time}` : ''}` : 'Sans date'
-  return { kind: 'Tâche', title: task.title, info: `${due}, ${forWhom(task.assignee_id)}` }
+  return { kind: 'Tâche', title: task.title, info: `${due}, ${forWhom(task)}` }
 }

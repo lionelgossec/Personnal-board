@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { addDays, longDay, today } from '../lib/calendar'
 import { remember, remembered } from '../lib/device'
 import { useHome } from '../lib/store'
+import { isFor } from '../lib/tasks'
 import type { WorkItem } from '../lib/types'
 import { blankWork, inText, sortWork, suggest, type WorkFields } from '../lib/work'
 import { Dock } from '../ui/Dock'
@@ -14,7 +15,7 @@ import { TileHead, WorkForm, WorkRow } from '../ui/Work'
 function Suggestion() {
   const { workItems, events, holidays, me, online, addWork, toggleWork, say } = useHome()
   const [refused, setRefused] = useState(() => (remembered('travail-refus') ?? '').split(' ').filter(Boolean))
-  const mine = events.filter((e) => !e.assignee_id || e.assignee_id === me.id)
+  const mine = events.filter((e) => isFor(e, null) || isFor(e, me.id))
   const idea = suggest(workItems, mine, holidays, refused)
   if (!idea || !online) return null
   const { item } = idea

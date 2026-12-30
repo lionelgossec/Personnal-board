@@ -58,7 +58,7 @@ export function Agenda() {
               <div>
                 {eventsOn(events, d, holidays).map((e) => (
                   <button key={e.id} className="mini" disabled={!canEdit} onClick={() => setEditing({ ...e, day: d })}>
-                    <b>{eventHour(e)}</b><span className="label">{e.title}</span><Who id={e.assignee_id} members={members} />
+                    <b>{eventHour(e)}</b><span className="label">{e.title}</span><Who item={e} members={members} />
                   </button>
                 ))}
               </div>

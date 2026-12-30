@@ -37,13 +37,13 @@ function writeCache(snapshot: Snapshot) {
 export type Toast = { text: string; action?: { label: string; run: () => void } }
 export type ItemPatch = Partial<Pick<ShoppingItem, 'label' | 'quantity' | 'done_at' | 'deleted_at'>>
 export type TaskPatch = Partial<
-  Pick<Task, 'title' | 'notes' | 'assignee_id' | 'priority' | 'due_on' | 'due_time' | 'repeat' | 'done_at' | 'last_done_at' | 'deleted_at'>
+  Pick<Task, 'title' | 'notes' | 'assignee_id' | 'also_ids' | 'priority' | 'due_on' | 'due_time' | 'repeat' | 'done_at' | 'last_done_at' | 'deleted_at'>
 >
 
-export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'starts_on' | 'start_time' | 'end_time' | 'reminder' | 'repeat' | 'repeat_until' | 'skip_holidays' | 'skipped_on' | 'deleted_at'>>
+export type EventPatch = Partial<Pick<Event, 'title' | 'assignee_id' | 'also_ids' | 'starts_on' | 'start_time' | 'end_time' | 'reminder' | 'repeat' | 'repeat_until' | 'skip_holidays' | 'skipped_on' | 'deleted_at'>>
 export type NewEvent = EventPatch & Pick<Event, 'title' | 'starts_on'>
 export type RecipePatch = Partial<Pick<Recipe, 'name' | 'ingredients' | 'instructions' | 'deleted_at'>>
-export type HouseFields = Pick<HomeItem, 'category' | 'title' | 'notes' | 'assignee_id' | 'due_on' | 'every_months' | 'progress' | 'warranty_until'>
+export type HouseFields = Pick<HomeItem, 'category' | 'title' | 'notes' | 'assignee_id' | 'also_ids' | 'due_on' | 'every_months' | 'progress' | 'warranty_until'>
 export type WorkPatch = Partial<WorkFields & Pick<WorkItem, 'done_at' | 'deleted_at'>>
 export type NewItem = Pick<ShoppingItem, 'label' | 'quantity'>
 
@@ -332,7 +332,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addEvent(fields: NewEvent) {
         const id = crypto.randomUUID()
         const blank = {
-          assignee_id: null, start_time: null, end_time: null, reminder: 'none' as const,
+          assignee_id: null, also_ids: [], start_time: null, end_time: null, reminder: 'none' as const,
           repeat: 'none' as const, repeat_until: null, skip_holidays: false, skipped_on: [],
           created_at: new Date().toISOString(), deleted_at: null,
         }
@@ -458,7 +458,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       async addTask(fields: TaskPatch & { title: string }) {
         const id = crypto.randomUUID()
         const blank: Task = {
-          id, title: '', notes: '', assignee_id: null, priority: 'normal', due_on: null, due_time: null,
+          id, title: '', notes: '', assignee_id: null, also_ids: [], priority: 'normal', due_on: null, due_time: null,
           repeat: 'none', done_at: null, last_done_at: null, deleted_at: null, created_at: new Date().toISOString(),
         }
         const saved = await optimistic(

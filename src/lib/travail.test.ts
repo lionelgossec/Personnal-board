@@ -7,7 +7,7 @@ const now = '2027-01-05' // un mardi
 const item = (fields: Partial<WorkItem>): WorkItem => ({ ...blankWork, id: fields.title ?? 'x', title: 'x', done_at: null, created_at: '', deleted_at: null, ...fields })
 const report = item({ title: 'Rapport', kind: 'document', due_on: '2027-01-08', start_time: '17:00:00' })
 const event = (fields: Partial<Event>): Event => ({
-  id: 'e', title: 'e', assignee_id: null, starts_on: '2027-01-06', start_time: '09:00:00', end_time: '12:30:00', reminder: 'none',
+  id: 'e', title: 'e', assignee_id: null, also_ids: [], starts_on: '2027-01-06', start_time: '09:00:00', end_time: '12:30:00', reminder: 'none',
   repeat: 'none', repeat_until: null, skip_holidays: false, skipped_on: [], created_at: '', deleted_at: null, ...fields,
 })
 const names = (items: WorkItem[]) => items.map((i) => i.title)

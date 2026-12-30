@@ -1,4 +1,4 @@
-import { dayLabel, lateSince, localDay } from './tasks'
+import { assign, dayLabel, lateSince, localDay, peopleOf } from './tasks'
 import type { HomeCategory, HomeItem, HomeLog, Repeat } from './types'
 
 export const categories: [HomeCategory, string][] = [
@@ -30,8 +30,8 @@ export const monthsOf = (repeat: Repeat): HomeItem['every_months'] => (repeat ==
 export const canBeTask = (item: HomeItem, logs: HomeLog[]) =>
   !item.warranty_until && item.every_months !== 3 && item.every_months !== 6 && !logs.some((l) => l.item_id === item.id)
 
-export const asTask = ({ title, notes, assignee_id, due_on, every_months }: HomeItem) => ({
-  title, notes, assignee_id, due_on, repeat: (every_months === 1 ? 'monthly' : every_months === 12 ? 'yearly' : 'none') as Repeat,
+export const asTask = ({ title, notes, due_on, every_months, ...item }: HomeItem) => ({
+  title, notes, ...assign(peopleOf(item)), due_on, repeat: (every_months === 1 ? 'monthly' : every_months === 12 ? 'yearly' : 'none') as Repeat,
 })
 
 /** Ce qui est à faire aujourd'hui ou en retard : affiché aussi parmi les tâches. */

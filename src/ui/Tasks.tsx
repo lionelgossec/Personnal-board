@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { categories, monthsOf, rhythms } from '../lib/house'
 import { useHome, type TaskPatch } from '../lib/store'
-import { assigneeName, dueLabel, isOverdue, localDay, shortTime } from '../lib/tasks'
+import { assign, assigneeName, dueLabel, isOverdue, localDay, peopleOf, shortTime } from '../lib/tasks'
 import type { HomeCategory, HomeItem, Repeat, Task } from '../lib/types'
-import { previous } from '../lib/undo'
+import { changes, previous } from '../lib/undo'
 import { Line, Lines } from './Field'
 import { Choice } from './House'
 import { Icon } from './Icon'
@@ -28,7 +28,7 @@ export function TaskRow({ task, onOpen }: { task: Task; onOpen: (task: Task) => 
             {task.notes.trim() && <><Icon name="note" size={14} /><span className="unseen">, avec une note</span></>}
           </span>
         </span>
-        <Who id={task.assignee_id} members={members} />
+        <Who item={task} members={members} />
       </button>
     </li>
   )
@@ -65,7 +65,7 @@ function TaskForm({ task, toHouse = false, onClose }: { task: Task; toHouse?: bo
   const [category, setCategory] = useState<HomeCategory>('upkeep')
   const [every, setEvery] = useState<HomeItem['every_months']>(monthsOf(task.repeat))
   const [form, setForm] = useState({
-    title: task.title, notes: task.notes, assignee_id: task.assignee_id, priority: task.priority,
+    title: task.title, notes: task.notes, ...assign(peopleOf(task)), priority: task.priority,
     due_on: task.due_on ?? '', due_time: task.due_time ? shortTime(task.due_time) : '', repeat: task.repeat,
   })
   const set = (change: Partial<typeof form>) => setForm((f) => ({ ...f, ...change }))
@@ -74,7 +74,7 @@ function TaskForm({ task, toHouse = false, onClose }: { task: Task; toHouse?: bo
     if (house) {
       onClose()
       await taskToHouse(task, {
-        category, title: form.title.trim(), notes: form.notes, assignee_id: form.assignee_id,
+        category, title: form.title.trim(), notes: form.notes, ...assign(peopleOf(form)),
         due_on: form.due_on || null, every_months: form.due_on ? every : null, progress: 'idea', warranty_until: null,
       })
       return
@@ -87,11 +87,8 @@ function TaskForm({ task, toHouse = false, onClose }: { task: Task; toHouse?: bo
       due_time: (form.due_on && form.due_time) || null,
       repeat: form.due_on ? form.repeat : 'none',
     }
-    // On n'envoie que ce qui a changé, pour ne pas écraser une modification faite ailleurs.
     const before: TaskPatch = { ...task, due_time: task.due_time && shortTime(task.due_time) }
-    const patch = Object.fromEntries(
-      Object.entries(next).filter(([key, value]) => value !== before[key as keyof TaskPatch]),
-    )
+    const patch = changes(next, before)
     onClose()
     if (Object.keys(patch).length && await patchTask(task.id, patch)) {
       say({ text: 'Tâche modifiée', action: { label: 'Annuler', run: () => void patchTask(task.id, previous(task as TaskPatch, patch)) } })
@@ -104,7 +101,7 @@ function TaskForm({ task, toHouse = false, onClose }: { task: Task; toHouse?: bo
         <label>Tâche<Line value={form.title} maxLength={120} required onValue={(title) => set({ title })} /></label>
         {!task.done_at && <Choice legend="Ranger dans" options={places} value={house} onChange={(next) => { setHouse(next); setEvery(monthsOf(form.repeat)) }} />}
         {house && <Choice legend="Rubrique" options={categories} value={category} onChange={setCategory} />}
-        <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
+        <PersonPicker value={peopleOf(form)} onChange={(ids) => set(assign(ids))} />
         {house ? (
           <>
             <label>Date (facultatif)<input type="date" value={form.due_on} onChange={(e) => set({ due_on: e.target.value })} /></label>

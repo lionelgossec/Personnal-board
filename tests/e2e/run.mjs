@@ -205,6 +205,8 @@ try {
       await phone.page.getByRole('dialog').waitFor()
     }
     await add('Sortir les poubelles')
+    // Pour Camille seule : on retire la personne choisie d'avance.
+    await phone.page.getByRole('dialog').getByRole('button', { name: 'Alix' }).click()
     await phone.page.getByRole('dialog').getByRole('button', { name: 'Camille' }).click()
     await phone.button('Mettre à aujourd’hui').click()
     await phone.page.getByLabel('Heure').fill('23:59')
@@ -262,6 +264,65 @@ try {
     await phone.button('Toutes').click()
   })
 
+  await step('une tâche et un rendez-vous se partagent entre plusieurs personnes', async () => {
+    const { page } = phone
+    const sheet = page.getByRole('dialog')
+    const group = sheet.getByRole('group', { name: /Pour qui/ })
+    const chosen = () => group.getByRole('button', { pressed: true }).allInnerTexts()
+    const saved = async (table) => (await db.pool.query(`select a.display_name || coalesce(', ' || string_agg(m.display_name, ', '), '') as who
+      from ${table} t join members a on a.id = t.assignee_id left join members m on m.id = any (t.also_ids)
+      where t.title = 'Kermesse' and t.deleted_at is null group by a.display_name`)).rows[0]?.who
+    await page.getByLabel('Ajouter une tâche').fill('Kermesse')
+    await phone.button('Ajouter').click()
+    await page.getByRole('group', { name: 'Compléter la tâche' }).getByRole('button', { name: 'Camille' }).click()
+    const row = page.locator('.rows .row', { hasText: /Kermesse[\s\S]*Alix[\s\S]*Camille/ })
+    await row.waitFor()
+    await phone.button('Terminé').click()
+    await phone.shot('47-taches-partagee')
+    // Chacune la retrouve avec son filtre, pas avec « Nous deux ».
+    for (const [name, count] of [['Camille', 1], ['Alix', 1], ['Nous deux', 0]]) {
+      await phone.button(name).click()
+      assert.equal(await row.count(), count, name)
+    }
+    await phone.button('Toutes').click()
+    await row.click()
+    assert.deepEqual(await chosen(), ['Alix', 'Camille'])
+    await phone.shot('47-fiche-partagee')
+    // « Nous deux » remplace tout ; un prénom le remplace à son tour.
+    await group.getByRole('button', { name: 'Nous deux' }).click()
+    assert.deepEqual(await chosen(), ['Nous deux'])
+    await group.getByRole('button', { name: 'Camille' }).click()
+    await phone.button('Enregistrer').click()
+    await page.getByText('Tâche modifiée').waitFor()
+    assert.equal(await saved('tasks'), 'Camille')
+    await phone.undo()
+    await row.waitFor()
+    await row.click()
+    await phone.button('Supprimer').click()
+    await row.waitFor({ state: 'detached' })
+
+    await phone.go('agenda')
+    await phone.button('Ajouter un rendez-vous').click()
+    await sheet.getByRole('textbox', { name: 'Rendez-vous', exact: true }).fill('Kermesse')
+    await group.getByRole('button', { name: 'Camille' }).click()
+    assert.deepEqual(await chosen(), ['Alix', 'Camille'])
+    await phone.shot('47-rendez-vous-partage')
+    await phone.button('Enregistrer').click()
+    await page.getByText('Rendez-vous enregistré').waitFor()
+    assert.equal(await saved('events'), 'Alix, Camille')
+    await phone.button('Jour').click()
+    await row.waitFor()
+    await phone.shot('47-agenda-partage')
+    await phone.button('Semaine').click()
+    await page.locator('.mini', { hasText: /Kermesse[\s\S]*Alix[\s\S]*Camille/ }).waitFor()
+    await phone.noOverflow()
+    await phone.shot('47-semaine-partagee')
+    await phone.button('Jour').click()
+    await row.click()
+    await phone.button('Supprimer').click()
+    await row.waitFor({ state: 'detached' })
+  })
+
   await step('un texte long reste visible en entier, dans chaque onglet', async () => {
     const { page } = second
     const sheet = page.getByRole('dialog')
@@ -298,7 +359,7 @@ try {
       if (path === 'repas') await second.button('Recettes').click()
       await second.button(open).click()
       await whole(sheet.getByRole('textbox', { name: label, exact: true }), path)
-      if (path !== 'repas') assert.equal(await sheet.getByRole('group', { name: 'Pour qui ?' }).getByRole('button', { pressed: true }).innerText(), 'Camille')
+      if (path !== 'repas') assert.equal(await sheet.getByRole('group', { name: /Pour qui/ }).getByRole('button', { pressed: true }).innerText(), 'Camille')
       if (path === 'repas') await whole(sheet.getByLabel('Préparation'), 'préparation', `${long}\n${long}\n${long}`)
       await second.shot(`45-${path}-long`)
       await second.cancel()
@@ -546,7 +607,7 @@ try {
     await phone.button('Corriger').click()
     await phone.page.getByRole('dialog').last().getByRole('button', { name: 'Camille' }).click()
     await phone.button('Enregistrer').click()
-    await phone.page.locator('.proposal', { hasText: 'pour Camille' }).waitFor()
+    await phone.page.locator('.proposal', { hasText: 'pour Alix, Camille' }).waitFor()
     await phone.page.locator('.proposal', { hasText: 'piscine' }).getByRole('button', { name: 'Retirer' }).click()
     await phone.button('Valider').click()
     await phone.page.getByText('C’est ajouté').waitFor()
@@ -836,6 +897,8 @@ try {
       await s.getByRole('button', { name: 'Piscine' }).click()
       await s.getByLabel('Prochaine échéance').fill(day(-1))
       await s.getByRole('button', { name: 'Tous les 3 mois' }).click()
+      // Pour elle seule : on retire la personne choisie d'avance.
+      await s.getByRole('button', { name: 'Alix' }).click()
       await s.getByRole('button', { name: 'Camille' }).click()
       await page.screenshot({ path: `${shots}33-fiche-ajout.png` })
     })

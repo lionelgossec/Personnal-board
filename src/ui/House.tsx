@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { canBeTask, categories, categoryName, dueText, houseInfo, isFinished, logsOf, longDate, progresses, rhythmName, rhythms } from '../lib/house'
 import { useHome, type HouseFields } from '../lib/store'
-import { assigneeName, dayLabel, localDay, selfId } from '../lib/tasks'
+import { assign, assigneeName, dayLabel, localDay, peopleOf, selfId } from '../lib/tasks'
 import type { HomeCategory, HomeItem } from '../lib/types'
-import { previous } from '../lib/undo'
+import { changes, previous } from '../lib/undo'
 import { Line, Lines } from './Field'
 import { PersonPicker } from './PersonPicker'
 import { ReminderHint } from './Reminders'
@@ -24,7 +24,7 @@ export function HouseTaskRow({ item }: { item: HomeItem }) {
           {item.title}
           <span className={isLate(item) ? 'due late' : 'due'}>{dueText(item.due_on!)}, Maison</span>
         </span>
-        <Who id={item.assignee_id} members={members} />
+        <Who item={item} members={members} />
       </button>
       {open && <HouseSheet item={item} onClose={() => setOpen(false)} />}
     </li>
@@ -110,7 +110,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
   const { me, addHouse, patchHouse, houseToTask, homeLogs, online, say } = useHome()
   const [form, setForm] = useState<HouseFields>({
     category: item?.category ?? category, title: item?.title ?? '', notes: item?.notes ?? '',
-    assignee_id: item ? item.assignee_id : selfId(me), due_on: item?.due_on ?? null, every_months: item?.every_months ?? null,
+    ...assign(item ? peopleOf(item) : [selfId(me)]), due_on: item?.due_on ?? null, every_months: item?.every_months ?? null,
     progress: item?.progress ?? 'idea', warranty_until: item?.warranty_until ?? null,
   })
   const set = (change: Partial<HouseFields>) => setForm((f) => ({ ...f, ...change }))
@@ -128,8 +128,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
       if (await addHouse(next)) say('Ajouté à la maison')
       return
     }
-    // On n'envoie que ce qui a changé, pour ne pas écraser une modification faite ailleurs.
-    const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== item[key as keyof HouseFields]))
+    const patch = changes(next, item)
     if (Object.keys(patch).length && await patchHouse(item.id, patch)) {
       say({ text: 'Fiche modifiée', action: { label: 'Annuler', run: () => void patchHouse(item.id, previous(item as Partial<HouseFields>, patch)) } })
     }
@@ -151,7 +150,7 @@ export function HouseForm({ item, category = 'upkeep', onClose }: { item?: HomeI
             <ReminderHint>Ce jour-là, dans les tâches, avec un rappel à 8 h.</ReminderHint>
           </>
         )}
-        <PersonPicker value={form.assignee_id} onChange={(assignee_id) => set({ assignee_id })} />
+        <PersonPicker value={peopleOf(form)} onChange={(ids) => set(assign(ids))} />
         <label>Notes (facultatif)<Lines rows={3} maxLength={2000} value={form.notes} placeholder="Modèle, artisan, produit utilisé…" onValue={(notes) => set({ notes })} /></label>
         <p className="hint">Visible par tout le foyer. N’écris ni mot de passe ni donnée bancaire.</p>
         <button className="primary big" disabled={!online}>Enregistrer</button>
