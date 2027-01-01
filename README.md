@@ -20,6 +20,7 @@ Tableau de bord familial : l'essentiel de la journée au même endroit, partagé
 | 1 | Comptes, sécurité, sauvegarde, accueil, courses, tâches, notifications | En service |
 | 2 | Agenda simple, repas et recettes, assistant vocal | En service, dictée depuis Claude en essai |
 | 3 | Météo et maison | En service |
+| Ajout rapide | Deux icônes sur l'écran d'accueil, pour écrire ou parler | En cours de mise en service |
 | Travail | Espace de travail privé : rendez-vous, concentration, documents à rendre, réponses, alertes | En service |
 | 4 | Espaces personnels, Google Agenda | À venir |
 | 5 | Idées de repas et de menus par IA | À venir |

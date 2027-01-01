@@ -285,7 +285,7 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 600
 .proposal .kind { font-size: 0.875rem; font-weight: 600; color: var(--accent); }
 .proposal strong { font: 600 1.25rem/1.625rem var(--font); overflow-wrap: anywhere; }
 .proposal .muted { font-size: 0.9375rem; color: var(--muted); }
-.proposal > div { display: flex; gap: 8px; margin: 4px 0 -8px -8px; }
+.proposal > div { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 4px 0 -8px -8px; }
 
 /* Accueil du téléphone : tout tient dans l'écran (voir useFit). */
 .shell > main:has(> .fit) { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(var(--bar) + var(--dock) + var(--message) + 10px); }
@@ -344,6 +344,8 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 600
 .tiles .tile { min-width: 0; align-content: start; min-height: 100px; }
 .tile strong { overflow-wrap: anywhere; }
 .tile .plain { font-weight: 400; }
+.places .tile { justify-items: start; text-align: left; }
+.places .tile:disabled { opacity: 0.55; }
 .house .who { max-width: none; }
 
 /* Travail */

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { describe as summary, toProposals } from './assistant'
+import { describe as summary, otherSide, toProposals, type Proposal } from './assistant'
 import { addDays, addMonths, eventsOn, longDay, monthOf, occursOn, weekOf } from './calendar'
 import { itemKey, parseIngredient, shoppingNeeds } from './meals'
 import type { Event, Member, Recipe, ShoppingItem } from './types'
@@ -89,4 +89,17 @@ test('assistant : personnes retrouvées sur l’appareil', () => {
   expect(who('task', '', ipad)).toBe(null)
   expect(who('task', 'moi')).toBe('1')
   expect(summary(toProposals([heard('event', '')], me, members)[0], members).info).toBe('Mardi 5 janvier à 09:00, pour Alix')
+})
+
+test('assistant : passer du foyer au travail et revenir', () => {
+  const me = { id: '1', user_id: '1', display_name: 'Alix', role: 'owner' } as Member
+  const event: Proposal = { kind: 'event', event: { title: 'Point', starts_on: '2027-01-05', start_time: '14:00', end_time: '15:00', reminder: 'hour', assignee_id: '1' } }
+  const work = otherSide(event, me)
+  expect(work).toMatchObject({ kind: 'work', work: { kind: 'meeting', title: 'Point', due_on: '2027-01-05', start_time: '14:00', end_time: '15:00' } })
+  expect(otherSide(work, me)).toEqual(event)
+  expect(otherSide({ kind: 'task', task: { title: 'Trier' } }, me)).toMatchObject({ kind: 'work', work: { kind: 'task', due_on: null, start_time: null } })
+  // Un rappel du travail a une heure : sans date, il reste une tâche.
+  expect(otherSide({ kind: 'task', task: { title: 'Appeler', due_on: '2027-01-05', due_time: '09:00' } }, me)).toMatchObject({ work: { kind: 'reminder', start_time: '09:00' } })
+  const shopping: Proposal = { kind: 'shopping', items: [{ label: 'Lait', quantity: '' }] }
+  expect(otherSide(shopping, me)).toBe(shopping)
 })

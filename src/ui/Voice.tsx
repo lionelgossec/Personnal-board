@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { describe, type Proposal } from '../lib/assistant'
+import { describe, otherSide, type Proposal } from '../lib/assistant'
 import { firstOfNextMonth } from '../lib/calendar'
-import { understand } from '../lib/dictation'
+import { understand, type Scope } from '../lib/dictation'
 import { useHome } from '../lib/store'
 import { EventSheet } from './Events'
 import { Line } from './Field'
@@ -31,7 +31,7 @@ export function WorkBar({ onAdd }: { onAdd: (title: string) => void }) {
           ? <button key="add" className="primary" disabled={!online}>Ajouter</button>
           : <button key="talk" type="button" className="icon mic" aria-label="Parler" disabled={!online} onClick={() => setOpen(true)}><Icon name="mic" /></button>}
       </form>
-      {open && <VoiceSheet work onClose={() => setOpen(false)} />}
+      {open && <VoiceSheet scope="work" onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -50,6 +50,12 @@ export function VoiceButton() {
   )
 }
 
+const examples: Record<Scope, string> = {
+  home: '« Coiffeur jeudi à 17 heures, et ajoute du lait »',
+  work: '« Rapport à rendre vendredi, préviens-moi la veille »',
+  both: '« Coiffeur jeudi à 17 heures, et au boulot, rapport à rendre vendredi »',
+}
+
 type Step =
   | { name: 'listening' | 'thinking' | 'full' }
   | { name: 'problem'; text: string }
@@ -62,7 +68,7 @@ function micProblem(error: unknown) {
   return 'Le micro ne démarre pas. Ferme les autres applications qui l’utilisent, puis réessaie.'
 }
 
-function VoiceSheet({ work = false, onClose }: { work?: boolean; onClose: () => void }) {
+export function VoiceSheet({ scope = 'home', onClose }: { scope?: Scope; onClose: () => void }) {
   const { me, members, addEvent, addTask, addItems, addWork, say } = useHome()
   const [step, setStep] = useState<Step>({ name: 'listening' })
   const [ready, setReady] = useState(false)
@@ -104,7 +110,7 @@ function VoiceSheet({ work = false, onClose }: { work?: boolean; onClose: () => 
       if (mine !== attempt.current) return
       setStep({ name: 'thinking' })
       try {
-        const answer = await understand(new Blob(chunks, { type: rec.mimeType }), me, members, work)
+        const answer = await understand(new Blob(chunks, { type: rec.mimeType }), me, members, scope)
         if (mine !== attempt.current) return
         if (answer.full) setStep({ name: 'full' })
         else if (!answer.proposals.length) {
@@ -159,8 +165,8 @@ function VoiceSheet({ work = false, onClose }: { work?: boolean; onClose: () => 
       {step.name === 'listening' && (
         <>
           <p><b>Ne dicte pas d’information de santé : ta voix est traitée par OpenAI.</b></p>
-          {work && <p><b>Évite aussi ce qui est confidentiel pour ton entreprise.</b></p>}
-          <p className="hint">Par exemple {work ? '« Rapport à rendre vendredi, préviens-moi la veille »' : '« Coiffeur jeudi à 17 heures, et ajoute du lait »'}.</p>
+          {scope !== 'home' && <p><b>Évite aussi ce qui est confidentiel pour ton entreprise.</b></p>}
+          <p className="hint">Par exemple {examples[scope]}.</p>
           <button className="primary big talk" disabled={!ready} onClick={() => recorder.current?.stop()}>
             <Icon name="mic" /> J’ai fini
           </button>
@@ -176,11 +182,16 @@ function VoiceSheet({ work = false, onClose }: { work?: boolean; onClose: () => 
             const text = describe(p, members)
             return (
               <div key={i} className="card proposal">
-                <span className="kind">{text.kind}</span>
+                <span className="kind">{scope === 'both' && p.kind === 'work' ? `Travail · ${text.kind}` : text.kind}</span>
                 <strong>{text.title}</strong>
                 <span className="muted">{text.info}</span>
                 <div>
                   {(p.kind === 'event' || p.kind === 'work') && <button className="quiet" onClick={() => setFixing(i)}>Corriger</button>}
+                  {scope === 'both' && p.kind !== 'shopping' && (
+                    <button className="quiet" onClick={() => setProposals(proposals.map((q, n) => (n === i ? otherSide(q, me) : q)))}>
+                      {p.kind === 'work' ? 'Sortir du travail' : 'Mettre au travail'}
+                    </button>
+                  )}
                   <button className="quiet" onClick={() => remove(i)}>Retirer</button>
                 </div>
               </div>
