@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useHome } from '../lib/store'
 import type { Place } from '../lib/types'
-import { daysOf, degrees, hoursOf, rainNews, searchCity, sky, skyName, useWeather, type City } from '../lib/weather'
+import { daysOf, degrees, hoursOf, millimetres, rainNews, rainTotal, searchCity, sky, skyName, useWeather, type City } from '../lib/weather'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 
@@ -9,6 +9,8 @@ import { Sheet } from '../ui/Sheet'
 const ordered = (places: Place[]) => [...places].sort((a, b) =>
   (b.pinned_at ?? '').localeCompare(a.pinned_at ?? '') || a.created_at.localeCompare(b.created_at))
 const percent = (rain: number) => (rain >= 20 ? `${rain} %` : '')
+/** La quantité d'eau accompagne un risque affiché, jamais un jour annoncé sec. */
+const amount = (h: { rain: number; water: number }) => (percent(h.rain) && millimetres(h.water))
 
 export function WeatherTile() {
   const place = ordered(useHome().places)[0]
@@ -19,7 +21,7 @@ export function WeatherTile() {
       <Icon name={now ? sky(now.weather_code, !!now.is_day) : 'partly'} size={20} />
       <span>Météo{place && `, ${place.name}`}</span>
       <strong>{!place ? 'Choisir un lieu' : now ? `${degrees(now.temperature_2m)}, ${skyName(now.weather_code, !!now.is_day).toLowerCase()}` : failed ? 'Indisponible' : '…'}</strong>
-      {received && <span className="plain">{failed ? `Reçue à ${clock(received.at)}` : rainNews(received.forecast)}</span>}
+      {received && <span className="plain">{failed ? `Reçue à ${clock(received.at)}` : [rainNews(received.forecast), rainTotal(received.forecast)].filter(Boolean).join(', ')}</span>}
     </a>
   )
 }
@@ -36,6 +38,7 @@ export function Weather() {
   const place = places.find((p) => p.id === chosen) ?? places[0]
   const { received, failed } = useWeather(place)
   const f = received?.forecast
+  const total = f && rainTotal(f)
   return (
     <>
       {places.length > 1 && (
@@ -63,6 +66,7 @@ export function Weather() {
           </section>
           <section className="card">
             <h2>{rainNews(f)}</h2>
+            {total && <p className="hint">{total} d’eau prévus dans les 24 h</p>}
             <ul className="hours" tabIndex={0} aria-label="Heure par heure">
               {hoursOf(f).map((h) => (
                 <li key={h.time}>
@@ -70,6 +74,7 @@ export function Weather() {
                   <span role="img" aria-label={skyName(h.code, h.day)}><Icon name={sky(h.code, h.day)} size={26} /></span>
                   <b>{degrees(h.temperature)}</b>
                   <span className="rain">{percent(h.rain)}</span>
+                  <span className="water">{amount(h)}</span>
                 </li>
               ))}
             </ul>
@@ -81,7 +86,7 @@ export function Weather() {
                 <li key={d.day}>
                   <span className="label">{d.name}</span>
                   <span role="img" aria-label={skyName(d.code)}><Icon name={sky(d.code)} size={26} /></span>
-                  <span className="rain">{percent(d.rain) && `Pluie ${percent(d.rain)}`}</span>
+                  <span className="rain">{percent(d.rain) && `Pluie ${percent(d.rain)}`}{amount(d) && <span className="water">{amount(d)}</span>}</span>
                   <span className="low">{degrees(d.min)}</span>
                   <b>{degrees(d.max)}</b>
                 </li>

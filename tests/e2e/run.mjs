@@ -74,9 +74,9 @@ async function answerWeather(route) {
     current: { temperature_2m: 8.4, apparent_temperature: 5.6, weather_code: 2, wind_speed_10m: 15.2, is_day: 1 },
     hourly: {
       time: hours.map((h) => new Date(start + h * 3_600_000).toISOString().slice(0, 16)), temperature_2m: hours.map((h) => 8 + (h % 5)),
-      precipitation_probability: hours.map((h) => (h === now + 3 ? 80 : 0)), weather_code: hours.map((h) => (h === now + 3 ? 61 : 2)), is_day: hours.map(() => 1),
+      precipitation_probability: hours.map((h) => (h === now + 3 ? 80 : 0)), precipitation: hours.map((h) => (h === now + 3 ? 2.4 : 0)), weather_code: hours.map((h) => (h === now + 3 ? 61 : 2)), is_day: hours.map(() => 1),
     },
-    daily: { time: days.map((d) => new Date(start + d * 86_400_000).toISOString().slice(0, 10)), weather_code: [61, 3, 45, 73, 95, 0, 2], temperature_2m_min: days.map((d) => d - 2), temperature_2m_max: days.map((d) => d + 9), precipitation_probability_max: [80, 30, 0, 60, 90, 0, null] },
+    daily: { time: days.map((d) => new Date(start + d * 86_400_000).toISOString().slice(0, 10)), weather_code: [61, 3, 45, 73, 95, 0, 2], temperature_2m_min: days.map((d) => d - 2), temperature_2m_max: days.map((d) => d + 9), precipitation_probability_max: [80, 30, 0, 60, 90, 0, null], precipitation_sum: [2.4, 0, 0, 5.2, 23.6, 0, null] },
   } })
 }
 
@@ -857,7 +857,10 @@ try {
     await phone.button('Terminé').click()
     await page.getByText('Ressenti 6°, vent 15 km/h').waitFor()
     await page.getByRole('heading', { name: /^Pluie (demain )?vers \d+ h$/ }).waitFor()
+    await page.getByText('2,4 mm d’eau prévus dans les 24 h').waitFor()
     assert.equal(await page.locator('.hours li').count(), 24)
+    assert.deepEqual(await page.locator('.hours .water').filter({ hasText: 'mm' }).allTextContents(), ['2,4 mm'])
+    assert.deepEqual(await page.locator('.forecast .water').allTextContents(), ['2,4 mm', '5,2 mm', '24 mm'])
     assert.equal(await page.locator('.forecast li').count(), 7)
     await page.screenshot({ path: `${shots}31-meteo.png`, fullPage: true })
     // Au kilomètre près, et rien d'autre que la ville.
@@ -870,6 +873,7 @@ try {
     await phone.button('Plage').waitFor()
     await phone.go('')
     await page.locator('.tile', { hasText: 'Météo, Valbourg' }).getByText('8°, éclaircies').waitFor()
+    await page.locator('.tile', { hasText: 'Météo, Valbourg' }).getByText(/vers \d+ h, 2,4 mm$/).waitFor()
     // Panne : les dernières prévisions restent, avec leur heure.
     weather.down = true
     await page.evaluate(() => {
