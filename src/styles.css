@@ -371,8 +371,10 @@ a.row { color: inherit; font-weight: 400; text-decoration: none; }
 .current p { font-size: 0.875rem; }
 .current b { font-size: 1.0625rem; }
 .hours { display: flex; gap: 4px; margin: 0 -16px; padding: 0 12px; overflow-x: auto; }
-.hours li { display: grid; justify-items: center; gap: 5px; min-width: 54px; padding: 6px 0; }
+.hours li { display: grid; align-content: start; justify-items: center; gap: 5px; min-width: 54px; padding: 6px 0; }
 .rain { min-height: 18px; color: var(--accent); font-size: 0.8125rem; font-weight: 600; }
+.water { color: var(--muted); font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
+.forecast .water { display: block; }
 .forecast li { gap: 12px; min-height: 46px; }
 .forecast .label { flex: 0 0 86px; }
 .forecast .rain { flex: 1; font-size: 0.875rem; }

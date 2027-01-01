@@ -11,9 +11,10 @@ export type Sky = 'sun' | 'moon' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' 
 export type Forecast = {
   utc_offset_seconds: number
   current: { temperature_2m: number; apparent_temperature: number; weather_code: number; wind_speed_10m: number; is_day: number }
-  hourly: { time: string[]; temperature_2m: number[]; precipitation_probability: (number | null)[]; weather_code: number[]; is_day: number[] }
-  daily: { time: string[]; weather_code: number[]; temperature_2m_min: number[]; temperature_2m_max: number[]; precipitation_probability_max: (number | null)[] }
+  hourly: { time: string[]; temperature_2m: number[]; precipitation_probability: (number | null)[]; precipitation?: (number | null)[]; weather_code: number[]; is_day: number[] }
+  daily: { time: string[]; weather_code: number[]; temperature_2m_min: number[]; temperature_2m_max: number[]; precipitation_probability_max: (number | null)[]; precipitation_sum?: (number | null)[] }
 }
+// Les cumuls manquent dans les prévisions gardées avant leur ajout.
 export type Received = { at: number; forecast: Forecast }
 
 /** Codes météo internationaux (WMO). */
@@ -33,6 +34,12 @@ export function skyName(code: number, day = true) {
 
 export const degrees = (n: number) => `${Math.round(n) || 0}°`
 
+/** Un cumul d'eau en clair, vide s'il n'y a rien à mesurer : « 0,4 mm », « 12 mm ». */
+export function millimetres(mm: number) {
+  const rounded = mm < 10 ? Math.round(mm * 10) / 10 : Math.round(mm)
+  return rounded ? `${rounded.toLocaleString('fr-FR')} mm` : ''
+}
+
 const wet = (code: number) => ['rain', 'snow', 'storm'].includes(sky(code))
 
 /** L'heure qu'il est là-bas, sous la forme des prévisions : « 2027-01-05T10 ». */
@@ -44,6 +51,7 @@ export function hoursOf(f: Forecast, now = Date.now()) {
   return f.hourly.time.map((time, i) => ({
     time, hour: `${Number(time.slice(11, 13))} h`, temperature: f.hourly.temperature_2m[i],
     code: f.hourly.weather_code[i], day: !!f.hourly.is_day[i], rain: f.hourly.precipitation_probability[i] ?? 0,
+    water: f.hourly.precipitation?.[i] ?? 0,
   })).filter((h) => h.time.slice(0, 13) >= from).slice(0, 24)
 }
 
@@ -52,16 +60,27 @@ export function daysOf(f: Forecast, now = Date.now()) {
   return f.daily.time.map((day, i) => ({
     day, name: day === today ? 'Aujourd’hui' : weekday(day), code: f.daily.weather_code[i],
     min: f.daily.temperature_2m_min[i], max: f.daily.temperature_2m_max[i], rain: f.daily.precipitation_probability_max[i] ?? 0,
+    water: f.daily.precipitation_sum?.[i] ?? 0,
   })).filter((d) => d.day >= today)
+}
+
+/** La première heure de pluie probable des prochaines 24 h. */
+const nextRain = (f: Forecast, now: number) => hoursOf(f, now).find((h) => h.rain >= 50 || (wet(h.code) && h.rain >= 30))
+
+/** Ce qui doit tomber en 24 h, vide sans pluie annoncée. Chaque valeur couvre l'heure écoulée : on part de la suivante. */
+export function rainTotal(f: Forecast, now = Date.now()) {
+  if (!nextRain(f, now)) return ''
+  const from = localHour(f, now)
+  const next = f.hourly.time.flatMap((time, i) => (time.slice(0, 13) > from ? [f.hourly.precipitation?.[i] ?? 0] : []))
+  return millimetres(next.slice(0, 24).reduce((sum, mm) => sum + mm, 0))
 }
 
 /** Ce qu'on veut savoir avant de sortir. */
 export function rainNews(f: Forecast, now = Date.now()) {
   const what = (code: number) => ({ snow: 'Neige', storm: 'Orage' } as Partial<Record<Sky, string>>)[sky(code)] ?? 'Pluie'
-  const hours = hoursOf(f, now)
-  const next = hours.find((h) => h.rain >= 50 || (wet(h.code) && h.rain >= 30))
+  const next = nextRain(f, now)
   if (!next) return 'Pas de pluie prévue dans les 24 h'
-  if (next === hours[0]) return `${what(next.code)} en ce moment`
+  if (next.time.slice(0, 13) === localHour(f, now)) return `${what(next.code)} en ce moment`
   const tomorrow = next.time.slice(0, 10) > localHour(f, now).slice(0, 10)
   return `${what(next.code)} ${tomorrow ? 'demain ' : ''}vers ${next.hour}`
 }
@@ -96,8 +115,8 @@ function receive(place: Place) {
   const request = ask<Forecast>('https://api.open-meteo.com/v1/forecast', {
     latitude: String(place.latitude), longitude: String(place.longitude), timezone: 'auto', forecast_days: '7',
     current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',
-    hourly: 'temperature_2m,precipitation_probability,weather_code,is_day',
-    daily: 'weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max',
+    hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,is_day',
+    daily: 'weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,precipitation_sum',
   }).then((forecast) => {
     const received = { at: Date.now(), forecast }
     try {

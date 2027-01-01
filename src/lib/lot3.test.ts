@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { asTask, byDue, canBeTask, dueHouse, houseInfo, isFinished, monthsOf } from './house'
 import type { HomeItem } from './types'
-import { daysOf, hoursOf, rainNews, sky, skyName, type Forecast } from './weather'
+import { daysOf, hoursOf, millimetres, rainNews, rainTotal, sky, skyName, type Forecast } from './weather'
 
 const item = (fields: Partial<HomeItem>): HomeItem => ({
   id: '1', category: 'upkeep', title: 'Filtre', notes: '', assignee_id: null, also_ids: [], due_on: null, every_months: null,
@@ -80,6 +80,21 @@ test('météo : la prochaine pluie, en clair', () => {
   expect(rainNews(forecast({ 10: [90, 63] }), ten)).toBe('Pluie en ce moment')
   expect(rainNews(forecast({ 27: [40, 73] }), ten)).toBe('Neige demain vers 3 h')
   expect(rainNews(forecast({ 12: [10, 61], 15: [null, 61], 40: [90, 61] }), ten)).toBe('Pas de pluie prévue dans les 24 h')
+})
+
+test('météo : les cumuls d’eau, seulement s’il pleut', () => {
+  expect([0, 0.04, 0.4, 3, 12.4].map(millimetres)).toEqual(['', '', '0,4 mm', '3 mm', '12 mm'])
+  const f = forecast({ 19: [70, 61] })
+  // Des prévisions gardées avant l'ajout des cumuls s'affichent sans eux.
+  expect(rainTotal(f, ten)).toBe('')
+  // À 10 h 20 : la valeur de 10 h est déjà tombée, celle de 10 h le lendemain compte encore.
+  const fallen: Record<number, number> = { 10: 50, 19: 2.5, 34: 1.1, 35: 50 }
+  f.hourly.precipitation = f.hourly.time.map((_, i) => fallen[i] ?? 0)
+  f.daily.precipitation_sum = [52.5, null, 0, 0, 0, 0, 0]
+  expect(rainTotal(f, ten)).toBe('3,6 mm')
+  expect(hoursOf(f, ten)[9]).toMatchObject({ hour: '19 h', water: 2.5 })
+  expect(daysOf(f, ten).map((d) => d.water).slice(0, 2)).toEqual([52.5, 0])
+  expect(rainTotal({ ...forecast(), hourly: { ...forecast().hourly, precipitation: f.hourly.precipitation } }, ten)).toBe('')
 })
 
 test('météo : codes internationaux', () => {
